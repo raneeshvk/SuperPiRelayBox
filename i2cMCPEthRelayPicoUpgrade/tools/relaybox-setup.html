@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Box Setup</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #d9dde5;
+    --accent: #1f6feb; --accent-text: #ffffff; --ok: #1a7f37; --err: #c62828; --warn: #9a6700;
+    --input: #ffffff; --log: #0f1420; --log-text: #d6deeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #11141a; --card: #1a1f29; --text: #e6e9ef; --muted: #98a2b3; --border: #2c3442;
+      --accent: #4c8dff; --accent-text: #0b0e14; --ok: #3fb950; --err: #f47067; --warn: #d4a72c;
+      --input: #121720; --log: #0b0e14; --log-text: #c9d1d9;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+          padding: 18px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; padding: 8px 14px; border-radius: 7px; border: 1px solid var(--border);
+           background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 13px; border: 1px solid var(--border); color: var(--muted); }
+  .pill.on { color: var(--ok); border-color: var(--ok); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input { width: 100%; font: 14px ui-monospace, Menlo, Consolas, monospace; padding: 8px 10px;
+          border-radius: 7px; border: 1px solid var(--border); background: var(--input); color: var(--text); }
+  input.bad { border-color: var(--err); }
+  .field-row { display: flex; gap: 6px; }
+  .field-row button { white-space: nowrap; padding: 8px 10px; font-size: 13px; }
+  .msg { margin-top: 12px; font-size: 14px; min-height: 1.4em; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); } .msg.warn { color: var(--warn); }
+  ol { margin: 8px 0 0; padding-left: 20px; } ol li { margin-bottom: 4px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  pre#log { background: var(--log); color: var(--log-text); border-radius: 8px; padding: 10px; margin: 10px 0 0;
+            height: 200px; overflow: auto; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Relay Box Setup</h1>
+  <p class="sub">Configure a relay box over USB. Works in Chrome or Edge on Windows, Linux and macOS, with nothing else to install.</p>
+
+  <div id="unsupported" class="card hidden">
+    <strong>This browser cannot talk to USB serial devices.</strong>
+    Open this file in Google Chrome or Microsoft Edge.
+  </div>
+
+  <section class="card">
+    <h2>1. Connect</h2>
+    <div class="row">
+      <button id="btnConnect" class="primary">Connect to box</button>
+      <button id="btnDisconnect" disabled>Disconnect</button>
+      <span id="status" class="pill">Not connected</span>
+    </div>
+    <div id="connMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Network settings</h2>
+    <div class="grid">
+      <div><label for="IP">IP address</label><input id="IP" placeholder="192.168.0.31"></div>
+      <div><label for="MAC">MAC address</label>
+        <div class="field-row"><input id="MAC" placeholder="02:00:C0:A8:00:1F">
+          <button id="btnAutoMac" title="Make a unique MAC from the IP address">From IP</button></div></div>
+      <div><label for="MASK">Subnet mask</label><input id="MASK" placeholder="255.255.255.0"></div>
+      <div><label for="GW">Gateway</label><input id="GW" placeholder="192.168.0.1"></div>
+      <div><label for="DNS">DNS</label><input id="DNS" placeholder="8.8.8.8"></div>
+      <div><label for="PORT">UDP control port</label><input id="PORT" placeholder="8888"></div>
+      <div><label for="OTAURL">Update server manifest URL (optional)</label><input id="OTAURL" placeholder="http://192.168.0.5:8000/manifest.txt"></div>
+      <div><label for="OTAINT">Update check interval, minutes (0 = off)</label><input id="OTAINT" placeholder="0"></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="btnSave" class="primary" disabled>Save to box and restart</button>
+      <button id="btnRead" disabled>Read again</button>
+      <span id="fw" class="pill hidden"></span>
+    </div>
+    <div id="saveMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>3. Install firmware (new boxes, or boxes without network update)</h2>
+    <ol>
+      <li>Connect to the box above, then click <button id="btnBoot" disabled>Put box in firmware mode</button></li>
+      <li>A USB drive named <code>RPI-RP2</code> appears.</li>
+      <li>Copy <code>firmware.uf2</code> onto that drive. The box installs it and restarts by itself (the drive disappears).</li>
+      <li>Click <em>Connect to box</em> again and check the settings.</li>
+    </ol>
+    <p style="margin:10px 0 0;color:var(--muted);font-size:14px">
+      If the box does not respond at all (blank or very old firmware): unplug it, hold the white <strong>BOOTSEL</strong> button on the Pico,
+      plug it back in and release. The <code>RPI-RP2</code> drive appears. Installing firmware keeps the saved IP/MAC and relay states.
+    </p>
+    <div id="bootMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Console (advanced)</summary>
+      <div class="row" style="margin-top:10px">
+        <input id="cmd" placeholder="Type a command, e.g. SHOW or HELP" style="flex:1;min-width:200px">
+        <button id="btnSend" disabled>Send</button>
+      </div>
+      <pre id="log"></pre>
+    </details>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ["IP", "MAC", "MASK", "GW", "DNS", "PORT", "OTAURL", "OTAINT"];
+const PICO_VID = 0x2E8A;
+
+let port = null, reader = null, rxLines = [], rxPartial = "", lineWaiters = [];
+let expectReboot = false;
+
+if (!("serial" in navigator)) {
+  $("unsupported").classList.remove("hidden");
+  $("btnConnect").disabled = true;
+}
+
+function log(text, dir) {
+  const el = $("log");
+  el.textContent += (dir === "tx" ? "> " : "") + text + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+function setMsg(id, text, kind) { const el = $(id); el.textContent = text; el.className = "msg " + (kind || ""); }
+function setConnected(on) {
+  $("status").textContent = on ? "Connected" : "Not connected";
+  $("status").classList.toggle("on", on);
+  $("btnConnect").disabled = on || !("serial" in navigator);
+  for (const b of ["btnDisconnect", "btnSave", "btnRead", "btnBoot", "btnSend"]) $(b).disabled = !on;
+}
+
+// ---------- serial plumbing ----------
+async function openPort(p) {
+  await p.open({ baudRate: 115200 });
+  // The Pico only sends USB serial output while DTR is set
+  await p.setSignals({ dataTerminalReady: true, requestToSend: true });
+  port = p;
+  setConnected(true);
+  readLoop();
+}
+
+async function readLoop() {
+  const dec = new TextDecoder();
+  try {
+    reader = port.readable.getReader();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      rxPartial += dec.decode(value, { stream: true });
+      let i;
+      while ((i = rxPartial.search(/\r?\n/)) >= 0) {
+        const line = rxPartial.slice(0, i);
+        rxPartial = rxPartial.slice(rxPartial[i] === "\r" ? i + 2 : i + 1);
+        if (line.length) { log(line); rxLines.push(line); lineWaiters.splice(0).forEach(f => f()); }
+      }
+    }
+  } catch (e) {
+    // device unplugged or rebooted
+  } finally {
+    try { reader.releaseLock(); } catch (e) {}
+    reader = null;
+    try { await port.close(); } catch (e) {}
+    port = null;
+    setConnected(false);
+    if (!expectReboot) setMsg("connMsg", "Box disconnected.", "warn");
+  }
+}
+
+async function writeLine(text) {
+  const w = port.writable.getWriter();
+  await w.write(new TextEncoder().encode(text + "\n"));
+  w.releaseLock();
+  log(text, "tx");
+}
+
+// Send a command and collect reply lines until one matches `until`, or timeout.
+async function command(text, until, timeoutMs = 2500) {
+  rxLines = [];
+  await writeLine(text);
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (rxLines.some(l => until.test(l))) return rxLines.slice();
+    await new Promise(r => { lineWaiters.push(r); setTimeout(r, 100); });
+  }
+  return null;
+}
+
+// ---------- validation ----------
+function validIp(s) {
+  const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return !!m && m.slice(1).every(n => +n <= 255);
+}
+function normMac(s) {
+  const hex = s.replace(/[:\-]/g, "");
+  if (!/^[0-9a-fA-F]{12}$/.test(hex)) return null;
+  const b = hex.match(/../g).map(x => x.toUpperCase());
+  if (parseInt(b[0], 16) & 1) return null;      // multicast
+  if (b.every(x => x === "00")) return null;
+  return b.join(":");
+}
+const CHECKS = {
+  IP: v => validIp(v) && v !== "0.0.0.0" && v !== "255.255.255.255",
+  MAC: v => normMac(v) !== null,
+  MASK: validIp, GW: validIp, DNS: validIp,
+  PORT: v => /^\d+$/.test(v) && +v >= 1 && +v <= 65535,
+  OTAURL: v => v === "" || /^http:\/\/[^\/:\s]+(:\d{1,5})?(\/\S*)?$/i.test(v),
+  OTAINT: v => /^\d+$/.test(v) && +v <= 65535,
+};
+function validateAll() {
+  let ok = true;
+  for (const f of FIELDS) {
+    const v = $(f).value.trim();
+    const good = CHECKS[f](v);
+    $(f).classList.toggle("bad", !good);
+    ok = ok && good;
+  }
+  return ok;
+}
+FIELDS.forEach(f => $(f).addEventListener("input", () => $(f).classList.remove("bad")));
+
+$("btnAutoMac").onclick = () => {
+  const ip = $("IP").value.trim();
+  if (!validIp(ip)) { $("IP").classList.add("bad"); return; }
+  const h = ip.split(".").map(n => (+n).toString(16).padStart(2, "0").toUpperCase());
+  $("MAC").value = "02:00:" + h.join(":"); // locally administered, unique per IP
+  $("MAC").classList.remove("bad");
+};
+
+// ---------- actions ----------
+async function readSettings() {
+  setMsg("saveMsg", "Reading settings...");
+  const lines = await command("SHOW", /^OTAINT\s*=/);
+  if (!lines) {
+    setMsg("saveMsg", "The box did not answer. It may still run the old firmware - install the new firmware (step 3).", "err");
+    $("fw").classList.add("hidden");
+    return;
+  }
+  for (const l of lines) {
+    const m = l.match(/^(\w+)\s*=\s*(.*)$/);
+    if (!m) continue;
+    let [, k, v] = m;
+    if (k === "FW") { $("fw").textContent = "Firmware " + v; $("fw").classList.remove("hidden"); continue; }
+    if (k === "OTAURL" && v.startsWith("(")) v = "";
+    if (k === "OTAINT") v = v.split(" ")[0];
+    if (k === "IP" && (!CHECKS.IP(v) || +v.split(".")[0] >= 224)) {
+      setMsg("saveMsg", "The box has no valid IP address yet (" + v + "). Enter one and save.", "warn");
+      $("IP").value = ""; continue;
+    }
+    if ($(k)) $(k).value = v;
+  }
+  if (!$("saveMsg").classList.contains("warn")) setMsg("saveMsg", "Settings read from the box.", "ok");
+}
+
+$("btnConnect").onclick = async () => {
+  try {
+    const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: PICO_VID }] });
+    await openPort(p);
+    setMsg("connMsg", "");
+    await new Promise(r => setTimeout(r, 300));
+    await readSettings();
+  } catch (e) {
+    if (e.name !== "NotFoundError") setMsg("connMsg", "Could not open the box: " + e.message, "err");
+  }
+};
+
+$("btnDisconnect").onclick = async () => { expectReboot = true; if (reader) await reader.cancel(); expectReboot = false; };
+$("btnRead").onclick = readSettings;
+
+$("btnSave").onclick = async () => {
+  if (!validateAll()) { setMsg("saveMsg", "Fix the fields marked in red.", "err"); return; }
+  $("btnSave").disabled = true;
+  try {
+    for (const f of FIELDS) {
+      let v = $(f).value.trim();
+      if (f === "MAC") v = normMac(v);
+      if (f === "OTAURL" && v === "") v = "NONE";
+      setMsg("saveMsg", "Sending " + f + "...");
+      const r = await command(`SET ${f} ${v}`, /^(OK|ERR)/);
+      const last = r && r.find(l => /^(OK|ERR)/.test(l));
+      if (!last || last.startsWith("ERR")) { setMsg("saveMsg", `The box rejected ${f}: ${last || "no answer"}`, "err"); return; }
+    }
+    const s = await command("SAVE", /^(OK|ERR)/);
+    if (!s || !s.some(l => l.startsWith("OK"))) { setMsg("saveMsg", "Saving failed: no answer from the box.", "err"); return; }
+    expectReboot = true;
+    await command("REBOOT", /^OK/, 1500);
+    setMsg("saveMsg", "Saved. The box is restarting with the new settings...", "ok");
+    reconnectAfterReboot();
+  } finally {
+    if (port) $("btnSave").disabled = false;
+  }
+};
+
+// After a restart the box re-appears as a new USB device; reopen it automatically if allowed
+async function reconnectAfterReboot() {
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 500));
+    if (port) continue;
+    const ports = (await navigator.serial.getPorts()).filter(p => p.getInfo().usbVendorId === PICO_VID);
+    for (const p of ports) {
+      try {
+        await openPort(p);
+        expectReboot = false;
+        await new Promise(r => setTimeout(r, 1500));
+        await readSettings();
+        setMsg("saveMsg", "Done. The box restarted and reports the settings above.", "ok");
+        return;
+      } catch (e) {}
+    }
+  }
+  expectReboot = false;
+  setMsg("saveMsg", "Saved. Click \"Connect to box\" to check the new settings.", "ok");
+}
+
+$("btnBoot").onclick = async () => {
+  // Opening the port at 1200 baud and dropping DTR makes the Pico reboot into its USB drive bootloader
+  const p = port;
+  expectReboot = true;
+  if (reader) await reader.cancel();
+  await new Promise(r => setTimeout(r, 200));
+  try {
+    await p.open({ baudRate: 1200 });
+    await p.setSignals({ dataTerminalReady: false });
+    await p.close();
+  } catch (e) {}
+  expectReboot = false;
+  setMsg("bootMsg", "The box should now appear as the RPI-RP2 drive. Copy firmware.uf2 onto it.", "ok");
+};
+
+$("btnSend").onclick = async () => {
+  const c = $("cmd").value.trim();
+  if (!c) return;
+  $("cmd").value = "";
+  rxLines = [];
+  await writeLine(c);
+};
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") $("btnSend").click(); });
+</script>
+</body>
+</html>
