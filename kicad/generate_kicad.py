@@ -89,6 +89,7 @@ class Sym:
         self.power, self.hide_pin_names, self.hide_pin_numbers = power, hide_pin_names, hide_pin_numbers
         self.ref_at, self.val_at = ref_at, val_at
         self.footprint = ""
+        self.in_bom = True
         self.pins = []       # dicts: num, name, type, x, y, ang, len, hide
         self.gfx = []        # s-expr strings
 
@@ -114,7 +115,7 @@ class Sym:
         if self.hide_pin_numbers:
             hdr += " (pin_numbers hide)"
         hdr += f" (pin_names (offset {'0' if self.power else '1.016'}){' hide' if self.hide_pin_names else ''})"
-        hdr += " (in_bom yes) (on_board yes)"
+        hdr += f" (in_bom {'yes' if self.in_bom else 'no'}) (on_board yes)"
         out = [hdr,
                f'  (property "Reference" {q(self.ref)} (at {n(self.ref_at[0])} {n(self.ref_at[1])} 0) {eff(hide=self.power)})',
                f'  (property "Value" {q(self.value)} (at {n(self.val_at[0])} {n(self.val_at[1])} 0) {eff()})',
@@ -259,7 +260,8 @@ class Sheet:
         self.used = set()
         self.pwr_n = 0
 
-    def place(self, key, ref, x, y, value=None, ref_off=None, val_off=None, hide_ref=False):
+    def place(self, key, ref, x, y, value=None, ref_off=None, val_off=None, hide_ref=False, rot=0):
+        """rot is only for symbols whose pins sit at their origin (power symbols)."""
         sym = SYMS[key]
         self.used.add(key)
         value = value if value is not None else sym.value
@@ -268,10 +270,10 @@ class Sheet:
         rj = "" if sym.power else "left"
         pins = "\n".join(f'  (pin {q(p["num"])} (uuid {U()}))' for p in sym.pins)
         self.items.append(
-            f'(symbol (lib_id {q(LIB + ":" + sym.name)}) (at {n(x)} {n(y)} 0) (unit 1)\n'
-            f'  (in_bom yes) (on_board yes) (dnp no)\n  (uuid {U()})\n'
-            f'  (property "Reference" {q(ref)} (at {n(x + ro[0])} {n(y + ro[1])} 0) {eff(rj or None, hide=hide_ref or sym.power)})\n'
-            f'  (property "Value" {q(value)} (at {n(x + vo[0])} {n(y + vo[1])} 0) {eff(rj or None)})\n'
+            f'(symbol (lib_id {q(LIB + ":" + sym.name)}) (at {n(x)} {n(y)} {rot}) (unit 1)\n'
+            f'  (in_bom {"yes" if sym.in_bom else "no"}) (on_board yes) (dnp no)\n  (uuid {U()})\n'
+            f'  (property "Reference" {q(ref)} (at {n(x + ro[0])} {n(y + ro[1])} {rot}) {eff(rj or None, hide=hide_ref or sym.power)})\n'
+            f'  (property "Value" {q(value)} (at {n(x + vo[0])} {n(y + vo[1])} {rot}) {eff(rj or None)})\n'
             f'  (property "Footprint" {q(sym.footprint)} (at {n(x)} {n(y)} 0) {eff(hide=True)})\n'
             f'  (property "Datasheet" "" (at {n(x)} {n(y)} 0) {eff(hide=True)})\n'
             f'{pins}\n'
@@ -280,10 +282,15 @@ class Sheet:
         return {p["num"]: (x + p["x"], y - p["y"]) for p in sym.pins} | \
                {p["name"]: (x + p["x"], y - p["y"]) for p in sym.pins if p["name"] != "~"}
 
-    def power(self, key, x, y):
+    def power(self, key, x, y, rot=0):
+        """rot: 0 = default, 90 = turned to point left (GND points right), 270 = the opposite."""
         self.pwr_n += 1
         prefix = "#FLG" if key == "PWR_FLAG" else "#PWR"
-        self.place(key, f"{prefix}{self.sheet_tag}{self.pwr_n:02d}", x, y)
+        vo = None
+        if rot in (90, 270):
+            left = (rot == 90) != (key == "GND")
+            vo = (-6.35, 0) if left else (3.81, 0)
+        self.place(key, f"{prefix}{self.sheet_tag}{self.pwr_n:02d}", x, y, val_off=vo, rot=rot)
 
     def wire(self, a, b):
         self.items.append(f"(wire (pts (xy {n(a[0])} {n(a[1])}) (xy {n(b[0])} {n(b[1])})) "
@@ -330,172 +337,177 @@ def lib_symbols(keys):
     return "(lib_symbols\n" + "\n".join(SYMS[k].sexpr(LIB + ":") for k in sorted(keys)) + "\n)"
 
 
-# =============================================================================
-# Sheet 1 (root)
-# =============================================================================
-S1 = Sheet(f"/{ROOT_UUID}")
-S1.sheet_tag = "1"
+def main():
+    # =============================================================================
+    # Sheet 1 (root)
+    # =============================================================================
+    S1 = Sheet(f"/{ROOT_UUID}")
+    S1.sheet_tag = "1"
 
-# ---- J1 DC input + PWR_FLAGs ----------------------------------------------
-j1 = S1.place("Jack", "J1", 38.1, 45.72, value="5V 3A DC IN")
-S1.wire(j1["1"], (50.8, 43.18)); S1.power("+5V", 50.8, 43.18)
-S1.wire((50.8, 43.18), (63.5, 43.18)); S1.power("PWR_FLAG", 63.5, 43.18)
-S1.wire(j1["2"], (50.8, 48.26)); S1.power("GND", 50.8, 48.26)
-S1.wire((50.8, 48.26), (76.2, 48.26)); S1.power("PWR_FLAG", 76.2, 48.26)
-S1.text("5 V / 3 A regulated supply, centre positive.\nAdd a 3 A fuse at J1.", 30.48, 58.42)
+    # ---- J1 DC input + PWR_FLAGs ----------------------------------------------
+    j1 = S1.place("Jack", "J1", 38.1, 45.72, value="5V 3A DC IN")
+    S1.wire(j1["1"], (50.8, 43.18)); S1.power("+5V", 50.8, 43.18)
+    S1.wire((50.8, 43.18), (63.5, 43.18)); S1.power("PWR_FLAG", 63.5, 43.18)
+    S1.wire(j1["2"], (50.8, 48.26)); S1.power("GND", 50.8, 48.26)
+    S1.wire((50.8, 48.26), (76.2, 48.26)); S1.power("PWR_FLAG", 76.2, 48.26)
+    S1.text("5 V / 3 A regulated supply, centre positive.\nAdd a 3 A fuse at J1.", 30.48, 58.42)
 
-# ---- U1 W5100S-EVB-Pico -----------------------------------------------------
-UX, UY = 76.2, 152.4
-u1 = S1.place("Pico", "U1", UX, UY)
-S1.stub_label(u1["GP4"], "I2C_SDA", "L")
-S1.stub_label(u1["GP5"], "I2C_SCL", "L")
-# +5V -> VBUS (as built); VSYS left open (fed on-module from VBUS)
-vb = u1["VBUS"]
-S1.wire(vb, (104.14, vb[1])); S1.power("+5V", 104.14, vb[1])
-S1.nc(u1["VSYS"])
-# 3V3(OUT) -> +3V3 (+ PWR_FLAG not needed: power_out pin drives the net)
-p3 = u1["3V3(OUT)"]
-S1.wire(p3, (111.76, p3[1])); S1.power("+3V3", 111.76, p3[1])
-S1.stub_power(u1["38"], "GND", "D")
-S1.stub_power(u1["33"], "GND", "D")
-for nm in ["GP0", "GP1", "GP2", "GP3", "GP6", "GP7", "GP8", "GP9", "GP10", "GP11", "GP12", "GP13", "GP14",
-           "GP15", "3V3_EN", "RUN", "ADC_VREF", "GP16/W5100S_MISO", "GP17/W5100S_CS", "GP18/W5100S_SCK",
-           "GP19/W5100S_MOSI", "GP20/W5100S_RST", "GP21/W5100S_INT", "GP22", "GP26/ADC0", "GP27/ADC1",
-           "GP28/ADC2"]:
-    S1.nc(u1[nm])
-S1.text("RJ45 Ethernet and USB are on the U1 module.\nGP16-GP21 are used on-board by the W5100S.\n"
-        "U1 is powered from +5V into VBUS (pin 40), as built.\nDo not plug in USB while J1 is powered: the J1\nsupply would back-feed the USB host's 5 V.",
-        UX - 15.24, UY + 39.37)
+    # ---- U1 W5100S-EVB-Pico -----------------------------------------------------
+    UX, UY = 76.2, 152.4
+    u1 = S1.place("Pico", "U1", UX, UY)
+    S1.stub_label(u1["GP4"], "I2C_SDA", "L")
+    S1.stub_label(u1["GP5"], "I2C_SCL", "L")
+    # +5V -> VBUS (as built); VSYS left open (fed on-module from VBUS)
+    vb = u1["VBUS"]
+    S1.wire(vb, (104.14, vb[1])); S1.power("+5V", 104.14, vb[1])
+    S1.nc(u1["VSYS"])
+    # 3V3(OUT) -> +3V3 (+ PWR_FLAG not needed: power_out pin drives the net)
+    p3 = u1["3V3(OUT)"]
+    S1.wire(p3, (111.76, p3[1])); S1.power("+3V3", 111.76, p3[1])
+    S1.stub_power(u1["38"], "GND", "D")
+    S1.stub_power(u1["33"], "GND", "D")
+    for nm in ["GP0", "GP1", "GP2", "GP3", "GP6", "GP7", "GP8", "GP9", "GP10", "GP11", "GP12", "GP13", "GP14",
+               "GP15", "3V3_EN", "RUN", "ADC_VREF", "GP16/W5100S_MISO", "GP17/W5100S_CS", "GP18/W5100S_SCK",
+               "GP19/W5100S_MOSI", "GP20/W5100S_RST", "GP21/W5100S_INT", "GP22", "GP26/ADC0", "GP27/ADC1",
+               "GP28/ADC2"]:
+        S1.nc(u1[nm])
+    S1.text("RJ45 Ethernet and USB are on the U1 module.\nGP16-GP21 are used on-board by the W5100S.\n"
+            "U1 is powered from +5V into VBUS (pin 40), as built.\nDo not plug in USB while J1 is powered: the J1\nsupply would back-feed the USB host's 5 V.",
+            UX - 15.24, UY + 39.37)
 
-# ---- U2 / U3 MCP23017 -------------------------------------------------------
-for ref, (mx, my), addr, bits in (("U2", (162.56, 76.2), "0x27", "A2 A1 A0 = 1 1 1 (all open)"),
-                                  ("U3", (162.56, 182.88), "0x26", "A2 A1 A0 = 1 1 0 (A0 shorted)")):
-    u = S1.place("MCP", ref, mx, my, value=f"MCP23017_Board @{addr}")
-    S1.stub_power(u["VCC"], "+3V3", "U")
-    S1.stub_power(u["GND"], "GND", "D")
-    S1.stub_label(u["SDA"], "I2C_SDA", "L")
-    S1.stub_label(u["SCL"], "I2C_SCL", "L")
-    S1.nc(u["INTA"]); S1.nc(u["INTB"])
-    base = EXP[ref]
-    for i in range(8):
-        S1.stub_label(u[f"PA{i}"], f"R{base + i + 1}_DRV", "R")
-        S1.stub_label(u[f"PB{i}"], f"R{base + 9 + i}_DRV", "R")
-    S1.text(f"I2C address {addr}\n{bits}", mx - 10.16, my + 34.29)
+    # ---- U2 / U3 MCP23017 -------------------------------------------------------
+    for ref, (mx, my), addr, bits in (("U2", (162.56, 76.2), "0x27", "A2 A1 A0 = 1 1 1 (all open)"),
+                                      ("U3", (162.56, 182.88), "0x26", "A2 A1 A0 = 1 1 0 (A0 shorted)")):
+        u = S1.place("MCP", ref, mx, my, value=f"MCP23017_Board @{addr}")
+        S1.stub_power(u["VCC"], "+3V3", "U")
+        S1.stub_power(u["GND"], "GND", "D")
+        S1.stub_label(u["SDA"], "I2C_SDA", "L")
+        S1.stub_label(u["SCL"], "I2C_SCL", "L")
+        S1.nc(u["INTA"]); S1.nc(u["INTB"])
+        base = EXP[ref]
+        for i in range(8):
+            S1.stub_label(u[f"PA{i}"], f"R{base + i + 1}_DRV", "R")
+            S1.stub_label(u[f"PB{i}"], f"R{base + 9 + i}_DRV", "R")
+        S1.text(f"I2C address {addr}\n{bits}", mx - 10.16, my + 34.29)
 
-# ---- K1..K4 relay modules -----------------------------------------------------
-for ref, (kx, ky) in (("K1", (259.08, 71.12)), ("K2", (350.52, 71.12)),
-                      ("K3", (259.08, 172.72)), ("K4", (350.52, 172.72))):
-    k = S1.place("Relay", ref, kx, ky, value="Relay_Module_8CH 5V")
-    S1.stub_power(k["VCC"], "+5V", "U")
-    S1.stub_power(k["JD-VCC"], "+5V", "U")
-    S1.stub_power(k["GND"], "GND", "D")
-    for ch in range(1, 9):
-        r = R_OUT[ref][ch - 1]
-        S1.stub_label(k[f"IN{ch}"], f"R{r}_DRV", "L")
-        S1.nc(k[f"CH{ch}_NC"])
-        S1.stub_label(k[f"CH{ch}_COM"], f"R{r}_COM", "R", glob=True)
-        S1.stub_label(k[f"CH{ch}_NO"], f"R{r}_NO", "R", glob=True)
+    # ---- K1..K4 relay modules -----------------------------------------------------
+    for ref, (kx, ky) in (("K1", (259.08, 71.12)), ("K2", (350.52, 71.12)),
+                          ("K3", (259.08, 172.72)), ("K4", (350.52, 172.72))):
+        k = S1.place("Relay", ref, kx, ky, value="Relay_Module_8CH 5V")
+        S1.stub_power(k["VCC"], "+5V", "U")
+        S1.stub_power(k["JD-VCC"], "+5V", "U")
+        S1.stub_power(k["GND"], "GND", "D")
+        for ch in range(1, 9):
+            r = R_OUT[ref][ch - 1]
+            S1.stub_label(k[f"IN{ch}"], f"R{r}_DRV", "L")
+            S1.nc(k[f"CH{ch}_NC"])
+            S1.stub_label(k[f"CH{ch}_COM"], f"R{r}_COM", "R", glob=True)
+            S1.stub_label(k[f"CH{ch}_NO"], f"R{r}_NO", "R", glob=True)
 
-# ---- sheet symbol for sheet 2 -------------------------------------------------
-SX, SY, SW, SH = 322.58, 220.98, 50.8, 15.24
-S1.items.append(
-    f'(sheet (at {n(SX)} {n(SY)}) (size {n(SW)} {n(SH)}) (fields_autoplaced)\n'
-    f'  (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000))\n  (uuid {SUB_SHEET_UUID})\n'
-    f'  (property "Sheetname" "Relay Outputs" (at {n(SX)} {n(SY - 0.7)} 0) {eff("left bottom")})\n'
-    f'  (property "Sheetfile" "relay_outputs.kicad_sch" (at {n(SX)} {n(SY + SH + 0.6)} 0) {eff("left top")})\n'
-    f'  (instances (project {q(PROJECT)} (path "/{ROOT_UUID}" (page "2"))))\n)')
-S1.text("Relay contacts R1-R32 (COM / NO) -> J2 DRC16 70P\nvia global labels Rn_COM / Rn_NO.", SX, SY + SH + 5.08)
+    # ---- sheet symbol for sheet 2 -------------------------------------------------
+    SX, SY, SW, SH = 322.58, 220.98, 50.8, 15.24
+    S1.items.append(
+        f'(sheet (at {n(SX)} {n(SY)}) (size {n(SW)} {n(SH)}) (fields_autoplaced)\n'
+        f'  (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000))\n  (uuid {SUB_SHEET_UUID})\n'
+        f'  (property "Sheetname" "Relay Outputs" (at {n(SX)} {n(SY - 0.7)} 0) {eff("left bottom")})\n'
+        f'  (property "Sheetfile" "relay_outputs.kicad_sch" (at {n(SX)} {n(SY + SH + 0.6)} 0) {eff("left top")})\n'
+        f'  (instances (project {q(PROJECT)} (path "/{ROOT_UUID}" (page "2"))))\n)')
+    S1.text("Relay contacts R1-R32 (COM / NO) -> J2 DRC16 70P\nvia global labels Rn_COM / Rn_NO.", SX, SY + SH + 5.08)
 
-# ---- notes ------------------------------------------------------------------
-S1.text("CHANNEL MAP (firmware reference)", 20.32, 205.74, size=1.778, bold=True)
-S1.text("Board  Relays (CH1->CH8)  Expander  Addr  Port (CH1->CH8)\n"
-        "K1     R8  -> R1          U2        0x27  GPA7 -> GPA0 (reversed)\n"
-        "K2     R9  -> R16         U2        0x27  GPB0 -> GPB7\n"
-        "K3     R24 -> R17         U3        0x26  GPA7 -> GPA0 (reversed)\n"
-        "K4     R25 -> R32         U3        0x26  GPB0 -> GPB7\n"
-        "Firmware: R1-R16 -> U2 (0x27), R17-R32 -> U3 (0x26); bit = (n - 1) mod 16\n"
-        "(bits 0-7 = GPA0-7, bits 8-15 = GPB0-7). Net Rn_DRV drives relay n.", 20.32, 210.82)
-S1.text("NOTES", 20.32, 233.68, size=1.778, bold=True)
-S1.text("1. Relay inputs are ACTIVE-LOW: write 0 to energise a relay. Set all GPIOs HIGH before switching them to\n"
-        "   outputs so relays stay off at power-up.\n"
-        "2. U2/U3 run from +3V3 (U1 pin 36). The relay boards (VCC and JD-VCC) run from +5V (J1). An MCP HIGH output\n"
-        "   (3.3 V) leaves only 1.7 V across the relay input LEDs, so the relay stays off.\n"
-        "3. All 32 coils on at once draw about 2.4 A. +5V total about 2.6 A of the 3 A from J1.\n"
-        "4. The I2C bus is 3.3 V throughout. SDA/SCL pull-ups go to +3V3 only. Each MCP sinks at most about 29 mA.\n"
-        "5. Address pads A0-A2 read 1 when open and 0 when shorted (base 0x20).\n"
-        "6. R1-R32 = Relay 1-32 (output relay numbers, not resistors). NC contacts are not used.\n"
-        "7. Footprints: U1 = RaspberryPi_Pico_Common_THT, J1 = BarrelJack_Horizontal. U2/U3, K1-K4 and J2 use\n"
-        "   pin-header PLACEHOLDERS with the right pad count: replace them before laying out a PCB.", 20.32, 238.76)
+    # ---- notes ------------------------------------------------------------------
+    S1.text("CHANNEL MAP (firmware reference)", 20.32, 205.74, size=1.778, bold=True)
+    S1.text("Board  Relays (CH1->CH8)  Expander  Addr  Port (CH1->CH8)\n"
+            "K1     R8  -> R1          U2        0x27  GPA7 -> GPA0 (reversed)\n"
+            "K2     R9  -> R16         U2        0x27  GPB0 -> GPB7\n"
+            "K3     R24 -> R17         U3        0x26  GPA7 -> GPA0 (reversed)\n"
+            "K4     R25 -> R32         U3        0x26  GPB0 -> GPB7\n"
+            "Firmware: R1-R16 -> U2 (0x27), R17-R32 -> U3 (0x26); bit = (n - 1) mod 16\n"
+            "(bits 0-7 = GPA0-7, bits 8-15 = GPB0-7). Net Rn_DRV drives relay n.", 20.32, 210.82)
+    S1.text("NOTES", 20.32, 233.68, size=1.778, bold=True)
+    S1.text("1. Relay inputs are ACTIVE-LOW: write 0 to energise a relay. Set all GPIOs HIGH before switching them to\n"
+            "   outputs so relays stay off at power-up.\n"
+            "2. U2/U3 run from +3V3 (U1 pin 36). The relay boards (VCC and JD-VCC) run from +5V (J1). An MCP HIGH output\n"
+            "   (3.3 V) leaves only 1.7 V across the relay input LEDs, so the relay stays off.\n"
+            "3. All 32 coils on at once draw about 2.4 A. +5V total about 2.6 A of the 3 A from J1.\n"
+            "4. The I2C bus is 3.3 V throughout. SDA/SCL pull-ups go to +3V3 only. Each MCP sinks at most about 29 mA.\n"
+            "5. Address pads A0-A2 read 1 when open and 0 when shorted (base 0x20).\n"
+            "6. R1-R32 = Relay 1-32 (output relay numbers, not resistors). NC contacts are not used.\n"
+            "7. Footprints: U1 = RaspberryPi_Pico_Common_THT, J1 = BarrelJack_Horizontal. U2/U3, K1-K4 and J2 use\n"
+            "   pin-header PLACEHOLDERS with the right pad count: replace them before laying out a PCB.", 20.32, 238.76)
 
-# =============================================================================
-# Sheet 2 (relay outputs)
-# =============================================================================
-S2 = Sheet(f"/{ROOT_UUID}/{SUB_SHEET_UUID}")
-S2.sheet_tag = "2"
-pin_net = {}
-for r, (c, o) in J2_MAP.items():
-    pin_net[c] = f"R{r}_COM"; pin_net[o] = f"R{r}_NO"
-assert len(pin_net) == 64
-unused = sorted(set(range(1, 71)) - set(pin_net))
-j2 = S2.place("DRC16", "J2", 190.5, 139.7, value="DRC16 70P")
-for pnum in range(1, 71):
-    p = j2[str(pnum)]
-    side = "L" if pnum <= 35 else "R"
-    if pnum in pin_net:
-        S2.stub_label(p, pin_net[pnum], side, glob=True)
-    else:
-        S2.nc(p)
-src = {r: (k, ch) for k, lst in R_OUT.items() for ch, r in enumerate(lst, 1)}
-table = "Relay  Board/CH  COM  NO\n" + "\n".join(
-    f"R{r:<5} {src[r][0]} CH{src[r][1]:<3} {J2_MAP[r][0]:<4} {J2_MAP[r][1]}" for r in range(1, 33))
-S2.text("J2 PINOUT (DRC16 70P)", 254.0, 45.72, size=1.778, bold=True)
-S2.text(table + f"\n\nUnused pins: {', '.join(map(str, unused))} (no connect)", 254.0, 50.8)
-S2.text("NOTES", 30.48, 45.72, size=1.778, bold=True)
-S2.text("1. Each relay's COM and NO go to J2. NC terminals are not used.\n"
-        "2. Global labels Rn_COM / Rn_NO connect to relay n on the K1-K4 modules (sheet 1).\n"
-        "3. Relay contacts are rated 10 A 250 VAC / 30 VDC. Load current is also limited by J2's\n"
-        "   per-pin rating and the wiring. Check the DRC16 datasheet and derate before switching mains.\n"
-        "4. J2 pin numbers follow the connector's own numbering. Check against the DRC16 datasheet.\n"
-        "5. J2 footprint is a 2x35 2.54 mm header PLACEHOLDER: replace it with the real DRC16 70P footprint.",
-        30.48, 50.8)
-
-
-# =============================================================================
-# Write files
-# =============================================================================
-def write_sch(fname, file_uuid, sheet, title, c1, c2, root):
-    body = "\n".join(sheet.items)
-    tail = '\n(sheet_instances (path "/" (page "1")))' if root else ""
-    txt = (f'(kicad_sch (version 20230121) (generator eeschema)\n(uuid {file_uuid})\n(paper "A3")\n'
-           f'{title_block(title, c1, c2)}\n{lib_symbols(sheet.used)}\n{body}{tail}\n)\n')
-    with open(os.path.join(OUT, fname), "w") as f:
-        f.write(txt)
+    # =============================================================================
+    # Sheet 2 (relay outputs)
+    # =============================================================================
+    S2 = Sheet(f"/{ROOT_UUID}/{SUB_SHEET_UUID}")
+    S2.sheet_tag = "2"
+    pin_net = {}
+    for r, (c, o) in J2_MAP.items():
+        pin_net[c] = f"R{r}_COM"; pin_net[o] = f"R{r}_NO"
+    assert len(pin_net) == 64
+    unused = sorted(set(range(1, 71)) - set(pin_net))
+    j2 = S2.place("DRC16", "J2", 190.5, 139.7, value="DRC16 70P")
+    for pnum in range(1, 71):
+        p = j2[str(pnum)]
+        side = "L" if pnum <= 35 else "R"
+        if pnum in pin_net:
+            S2.stub_label(p, pin_net[pnum], side, glob=True)
+        else:
+            S2.nc(p)
+    src = {r: (k, ch) for k, lst in R_OUT.items() for ch, r in enumerate(lst, 1)}
+    table = "Relay  Board/CH  COM  NO\n" + "\n".join(
+        f"R{r:<5} {src[r][0]} CH{src[r][1]:<3} {J2_MAP[r][0]:<4} {J2_MAP[r][1]}" for r in range(1, 33))
+    S2.text("J2 PINOUT (DRC16 70P)", 254.0, 45.72, size=1.778, bold=True)
+    S2.text(table + f"\n\nUnused pins: {', '.join(map(str, unused))} (no connect)", 254.0, 50.8)
+    S2.text("NOTES", 30.48, 45.72, size=1.778, bold=True)
+    S2.text("1. Each relay's COM and NO go to J2. NC terminals are not used.\n"
+            "2. Global labels Rn_COM / Rn_NO connect to relay n on the K1-K4 modules (sheet 1).\n"
+            "3. Relay contacts are rated 10 A 250 VAC / 30 VDC. Load current is also limited by J2's\n"
+            "   per-pin rating and the wiring. Check the DRC16 datasheet and derate before switching mains.\n"
+            "4. J2 pin numbers follow the connector's own numbering. Check against the DRC16 datasheet.\n"
+            "5. J2 footprint is a 2x35 2.54 mm header PLACEHOLDER: replace it with the real DRC16 70P footprint.",
+            30.48, 50.8)
 
 
-write_sch(f"{PROJECT}.kicad_sch", ROOT_UUID, S1, "SuperPi Relay Box - 32-Channel Ethernet Relay Controller",
-          "Sheet 1: controller, I/O expanders, relay modules",
-          "W5100S-EVB-Pico, 2x MCP23017 (3.3 V), 4x 8-ch relay", True)
-write_sch("relay_outputs.kicad_sch", SUB_FILE_UUID, S2, "SuperPi Relay Box - Relay Outputs",
-          "Sheet 2: relay contacts to J2 (DRC16 70P)", "", False)
+    # =============================================================================
+    # Write files
+    # =============================================================================
+    def write_sch(fname, file_uuid, sheet, title, c1, c2, root):
+        body = "\n".join(sheet.items)
+        tail = '\n(sheet_instances (path "/" (page "1")))' if root else ""
+        txt = (f'(kicad_sch (version 20230121) (generator eeschema)\n(uuid {file_uuid})\n(paper "A3")\n'
+               f'{title_block(title, c1, c2)}\n{lib_symbols(sheet.used)}\n{body}{tail}\n)\n')
+        with open(os.path.join(OUT, fname), "w") as f:
+            f.write(txt)
 
-with open(os.path.join(OUT, f"{LIB}.kicad_sym"), "w") as f:
-    f.write('(kicad_symbol_lib (version 20220914) (generator kicad_symbol_editor)\n' +
-            "\n".join(SYMS[k].sexpr() for k in SYMS) + "\n)\n")
 
-with open(os.path.join(OUT, "sym-lib-table"), "w") as f:
-    f.write('(sym_lib_table\n  (version 7)\n  (lib (name "SuperPi")(type "KiCad")(uri "${KIPRJMOD}/SuperPi.kicad_sym")'
-            '(options "")(descr "SuperPi Relay Box project symbols"))\n)\n')
+    write_sch(f"{PROJECT}.kicad_sch", ROOT_UUID, S1, "SuperPi Relay Box - 32-Channel Ethernet Relay Controller",
+              "Sheet 1: controller, I/O expanders, relay modules",
+              "W5100S-EVB-Pico, 2x MCP23017 (3.3 V), 4x 8-ch relay", True)
+    write_sch("relay_outputs.kicad_sch", SUB_FILE_UUID, S2, "SuperPi Relay Box - Relay Outputs",
+              "Sheet 2: relay contacts to J2 (DRC16 70P)", "", False)
 
-pro = {
-    "board": {}, "boards": [], "cvpcb": {"equivalence_files": []},
-    "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
-    "meta": {"filename": f"{PROJECT}.kicad_pro", "version": 1},
-    "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
-    "sheets": [[ROOT_UUID, "Root"], [SUB_SHEET_UUID, "Relay Outputs"]],
-    "text_variables": {},
-}
-with open(os.path.join(OUT, f"{PROJECT}.kicad_pro"), "w") as f:
-    json.dump(pro, f, indent=2)
+    with open(os.path.join(OUT, f"{LIB}.kicad_sym"), "w") as f:
+        f.write('(kicad_symbol_lib (version 20220914) (generator kicad_symbol_editor)\n' +
+                "\n".join(SYMS[k].sexpr() for k in SYMS) + "\n)\n")
 
-print("wrote", ", ".join([f"{PROJECT}.kicad_pro", f"{PROJECT}.kicad_sch", "relay_outputs.kicad_sch",
-                          f"{LIB}.kicad_sym", "sym-lib-table"]))
+    with open(os.path.join(OUT, "sym-lib-table"), "w") as f:
+        f.write('(sym_lib_table\n  (version 7)\n  (lib (name "SuperPi")(type "KiCad")(uri "${KIPRJMOD}/SuperPi.kicad_sym")'
+                '(options "")(descr "SuperPi Relay Box project symbols"))\n)\n')
+
+    pro = {
+        "board": {}, "boards": [], "cvpcb": {"equivalence_files": []},
+        "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
+        "meta": {"filename": f"{PROJECT}.kicad_pro", "version": 1},
+        "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
+        "sheets": [[ROOT_UUID, "Root"], [SUB_SHEET_UUID, "Relay Outputs"]],
+        "text_variables": {},
+    }
+    with open(os.path.join(OUT, f"{PROJECT}.kicad_pro"), "w") as f:
+        json.dump(pro, f, indent=2)
+
+    print("wrote", ", ".join([f"{PROJECT}.kicad_pro", f"{PROJECT}.kicad_sch", "relay_outputs.kicad_sch",
+                              f"{LIB}.kicad_sym", "sym-lib-table"]))
+
+
+if __name__ == "__main__":
+    main()

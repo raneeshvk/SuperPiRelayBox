@@ -1,0 +1,4 @@
+firmware/.pio/
+hardware/_check/
+hardware/*-backups/
+__pycache__/

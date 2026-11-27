@@ -1,0 +1,30 @@
+{
+  "board": {},
+  "boards": [],
+  "cvpcb": {
+    "equivalence_files": []
+  },
+  "libraries": {
+    "pinned_footprint_libs": [],
+    "pinned_symbol_libs": []
+  },
+  "meta": {
+    "filename": "RelayBoxTester.kicad_pro",
+    "version": 1
+  },
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "sheets": [
+    [
+      "ead98070-6c7d-5e5c-8cec-bb0cfe880944",
+      "Root"
+    ],
+    [
+      "b6256a82-4e80-50cf-8b80-b7289e0294fe",
+      "Test Connector"
+    ]
+  ],
+  "text_variables": {}
+}
