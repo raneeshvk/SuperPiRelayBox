@@ -29,9 +29,25 @@ thermal spoke, or through its plated hole to the bottom GND plane.
   rise; at 1 oz they would run warm.
 - Minimums used: 0.2 mm clearance, 0.25 mm track, 0.6/0.3 mm vias (0.45 mm minimum). Any standard
   process can make it.
-- Gerbers: in KiCad use *File → Fabrication Outputs*, or run
-  `kicad-cli pcb export gerbers RelayBoxTesterPCB.kicad_pcb` and
-  `kicad-cli pcb export drill RelayBoxTesterPCB.kicad_pcb`.
+- Minimum drill is 0.3 mm. The IP5306 thermal vias were enlarged from the library's 0.2 mm, so the board
+  is within JLCPCB's standard 2-layer process. DRC therefore reports that U4 differs from its library
+  footprint; that warning is expected.
+
+### JLCPCB
+
+Run `./make_jlcpcb.sh` to regenerate everything in `jlcpcb/`.
+
+| File | Use |
+|---|---|
+| `jlcpcb/RelayBoxTesterPCB_gerbers.zip` | Upload this for the PCB: Gerbers plus Excellon drill files (mm, plated and non-plated holes separate) |
+| `jlcpcb/bom_jlcpcb.csv`, `jlcpcb/cpl_jlcpcb.csv` | Only for JLCPCB SMT assembly: the 42 SMD parts. Through-hole parts are left for hand soldering. |
+
+Order settings: 2 layers, 140 × 118 mm, 1.6 mm FR-4, **2 oz outer copper**, HASL or ENIG, any mask colour.
+The other defaults are fine.
+
+For SMT assembly, the BOM has no LCSC part numbers yet. Pick each part in JLCPCB's part matcher by
+value and footprint. Then check the placement preview: the rotations of J3, SW1, U4 and the diodes
+often need correcting, because JLCPCB's part models use different zero orientations from KiCad's.
 
 ## Bill of materials
 

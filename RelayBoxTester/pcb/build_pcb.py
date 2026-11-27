@@ -119,6 +119,11 @@ def cmd_place(net_xml, pcb_path, dsn_path):
     put(fps, "SW1", 3.6, 58.0, 270)
     # IP5306 cluster
     put(fps, "U4", 22.0, 44.0, 0)
+    # IP5306 thermal vias: the library's 0.2 mm drills are below JLCPCB's standard 0.3 mm minimum
+    for pad in fps["U4"].Pads():
+        if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH and pad.GetDrillSize().x < pcbnew.FromMM(0.3):
+            pad.SetDrillSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.3), pcbnew.FromMM(0.3)))
+            pad.SetSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.6), pcbnew.FromMM(0.6)))
     put(fps, "L1", 32.0, 44.0, 90)
     for ref, x, y in (("R13", 11.5, 37.0), ("R14", 11.5, 51.0),
                       ("C10", 15.0, 37.0), ("R10", 18.0, 37.0), ("C11", 21.0, 37.0),
