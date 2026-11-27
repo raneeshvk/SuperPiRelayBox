@@ -150,7 +150,8 @@ The USB serial port (115200 baud) prints a detailed report after each test.
    - **NEXT**: short press = next digit; hold = digit −1 (repeats).
    - **START**: connect and run the test.
 
-   Digits wrap between 9 and 0, and each address number is capped at 255. The last IP is remembered.
+   Digits wrap between 9 and 0, and each address number is capped at 255. The IP is saved to flash
+   2 seconds after the last edit, and again on START, so it's still there after a power cycle.
 3. The tester takes `.254` in the RelayBox's /24 subnet (or `.253` if the box is `.254`). It writes that
    to the CH9120 only when the target changes, then sends `VERSION` to check the link.
 4. **Test screen:** a live 8×4 grid R1–R32 shows each relay as it's tested. Two short beeps = pass,

@@ -260,9 +260,17 @@ static void drawIpScreen()
   tft.print("Connect the DRC16 cable and the Ethernet cable first.");
 }
 
+// An edited IP is saved to flash once the buttons have been idle for this long (one flash write per
+// edit instead of one per keypress; EEPROM.commit() also skips the write if nothing changed).
+static const uint32_t SAVE_DELAY_MS = 2000;
+static uint32_t lastEditMs = 0;
+static bool ipEdited = false;
+
 // step = +1 / -1 on the digit under the cursor; digits wrap 9 <-> 0, address numbers are capped at 255
 static void bumpDigit(int step)
 {
+  ipEdited = true;
+  lastEditMs = millis();
   static const int POW10[] = {1, 10, 100};
   uint8_t &octet = settings.boxIp[cursorPos / 3];
   int p = POW10[2 - cursorPos % 3];
@@ -617,6 +625,7 @@ static Screen screen = SCR_SETUP;
 static void startTest()
 {
   saveSettings();
+  ipEdited = false;
   if (!connectBox())
   {
     message("Ethernet", "No reply from RelayBox", "Check cable, IP and port. Any key to return.", C_FAIL);
@@ -746,6 +755,12 @@ void loop()
       screen = SCR_SUMMARY;
     }
     break;
+  }
+
+  if (ipEdited && millis() - lastEditMs >= SAVE_DELAY_MS)
+  {
+    saveSettings();
+    ipEdited = false;
   }
 
   if (millis() - lastHeader > 5000) // keep the battery gauge current
