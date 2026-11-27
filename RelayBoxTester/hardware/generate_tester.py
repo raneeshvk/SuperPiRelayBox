@@ -7,7 +7,7 @@ Sheet 2: J1 DRC16-70S test connector (mates with the RelayBox DRC16-70P) + serie
 All 32 COM pins are tied to GND; each NO pin goes through 1 k to an MCP23017 input (pull-up on).
 A closed relay pulls its NO pin LOW.
 
-Reuses the symbol/schematic helpers from ../../kicad/generate_kicad.py.
+Reuses the symbol/schematic helpers from ../../RelayBox/hardware/generate_kicad.py.
 Run:  python3 generate_tester.py
 """
 import json
@@ -16,7 +16,7 @@ import sys
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "kicad"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "RelayBox", "hardware"))
 import generate_kicad as gk  # noqa: E402
 from generate_kicad import Sym, Sheet, SYMS, q, n, eff, G  # noqa: E402
 
