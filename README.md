@@ -18,11 +18,13 @@ RelayBoxTester/
   pcb/                 Two-layer carrier PCB (KiCad 10) for JLCPCB: schematic,
                        routed board, build scripts, Gerbers
   case/                3D-printed case: OpenSCAD source and STLs
+releases/              Ready-to-flash firmware (.uf2 / .bin) for both, with checksums
 ```
 
 Each folder has its own README with details:
-- [RelayBox/firmware/README.md](RelayBox/firmware/README.md): network configuration, OTA releases, box setup.
-- [RelayBoxTester/README.md](RelayBoxTester/README.md): test method, BOM, wiring tables, build and use.
+- [RelayBox/firmware/README.md](RelayBox/firmware/README.md): relay control, setup and flashing over Ethernet, first install over USB.
+- [RelayBoxTester/README.md](RelayBoxTester/README.md): test method, connector wiring, firmware and use.
+- [releases/README.md](releases/README.md): which firmware file to flash, and how.
 
 ## Regenerating the hardware files
 
