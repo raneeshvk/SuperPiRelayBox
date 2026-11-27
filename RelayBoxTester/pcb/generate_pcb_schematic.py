@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate the RelayBox Tester PCB schematic (KiCad project in this folder).
 
-Only the Waveshare RP2350-ETH is a plug-in module (2x 1x12 sockets, RJ45 at the board edge).
-Everything else is built from components on the board:
-  - 2x MCP23017 (SOIC-28W): inputs for the 32 relay NO lines, address straps 0x27 / 0x26
-  - 8x 4x1k resistor arrays: input protection
-  - IP5306 (eSOP-8): 18650 charger + 5 V boost, USB-C charge input, 2 status LEDs, KEY button
-  - 18650 holder, slide power switch, SS14 into VSYS, battery voltage divider
-  - active buzzer + NPN driver, 3 tall tactile buttons, 1x8 header for the Waveshare 1.9" LCD
-  - J1: 2x35 plated holes, one per DRC16 pin: wires are soldered straight to the DRC16-70S cups.
+Through-hole parts only (no SMD). Plug-in modules:
+  - Waveshare RP2350-ETH on 2x 1x12 sockets, RJ45 at the board edge
+  - 2x Waveshare MCP23017 IO Expansion Boards, upside down on 2x 1x10 + 1x6 sockets: 32 inputs, 0x27 / 0x26
+  - TP4056 USB-C charger module (off-board, wired to J3) holding a 1-cell 3.7 V LiPo
+On the board: power slide switch, 1N5817 into VSYS, battery divider, active buzzer + 2N3904 driver,
+3 tall tactile buttons, 1x8 header for the Waveshare 1.9" LCD, I2C pull-ups, and
+J1: 2x35 plated holes, one per DRC16 pin: wires are soldered straight to the DRC16-70S cups.
+The relay NO lines go straight to the MCP23017 inputs (internal pull-ups on).
 The netlist matches the module-based design in ../hardware and the firmware's pins.h.
 
 Run:  python3 generate_pcb_schematic.py
@@ -92,53 +92,18 @@ for i, (nm, typ) in enumerate(right):
 s.footprint = "Tester:RP2350-ETH_Socket"
 SYMS["RP"] = s
 
-# MCP23017 (SOIC-28W pinout)
-SYMS["MCPIC"] = ic(
-    "MCP23017", "U", "16-bit I2C I/O expander, SOIC-28W.",
-    left=[(9, "VDD", "power_in"), (12, "SCL", "input"), (13, "SDA", "bidirectional"), None,
-          (15, "A0", "input"), (16, "A1", "input"), (17, "A2", "input"), None, (18, "~{RESET}", "input"),
-          (20, "INTA", "output"), (19, "INTB", "output"), (11, "NC", "no_connect"), (14, "NC", "no_connect"),
-          None, None, None, (10, "VSS", "power_in")],
-    right=[(21 + i, f"GPA{i}", "bidirectional") for i in range(8)] + [None] +
-          [(1 + i, f"GPB{i}", "bidirectional") for i in range(8)],
-    fp="Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm", width=15.24)
-
-# IP5306 (eSOP-8 + exposed pad 9 = GND)
-SYMS["IP5306"] = ic(
-    "IP5306", "U", "Injoinic IP5306 Li-ion charger + 5 V 2.4 A boost, eSOP-8.",
-    left=[(1, "VIN", "passive"), None, (5, "KEY", "input"), None, (2, "LED1", "output"), (3, "LED2", "passive"),
-          (4, "LED3", "output")],
-    right=[(8, "VOUT", "power_out"), None, (7, "SW", "passive"), None, (6, "BAT", "passive"), None, None],
-    bottom=[(9, "GND", "power_in", 0)],
-    fp="Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.29x3mm_ThermalVias", width=12.7)
-
-# USB-C receptacle, power only (charging input)
-SYMS["USBC"] = ic(
-    "USB_C_Power", "J", "USB-C receptacle (16P), used for charging only: VBUS, GND, CC1/CC2 with 5.1k.",
-    left=[], right=[("A4", "VBUS", "passive"), ("A9", "VBUS", "passive", True), ("B4", "VBUS", "passive", True),
-                    ("B9", "VBUS", "passive", True), None, ("A5", "CC1", "passive"), ("B5", "CC2", "passive"), None,
-                    ("A6", "D+", "passive"), ("B6", "D+", "passive", True), ("A7", "D-", "passive"),
-                    ("B7", "D-", "passive", True), ("A8", "SBU1", "passive"), ("B8", "SBU2", "passive"), None,
-                    ("A1", "GND", "passive"), ("A12", "GND", "passive", True), ("B1", "GND", "passive", True),
-                    ("B12", "GND", "passive", True), ("SH", "SHIELD", "passive")],
-    fp="Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12", width=10.16)
-# stacked duplicates must share the same position: move hidden VBUS/GND/D pins onto their visible pin
-for grp in (("A4", "A9", "B4", "B9"), ("A1", "A12", "B1", "B12"), ("A6", "B6"), ("A7", "B7")):
-    pins = {p["num"]: p for p in SYMS["USBC"].pins}
-    for num in grp[1:]:
-        pins[num]["y"] = pins[grp[0]]["y"]
-
-# 4x resistor array: resistor k between pin k and pin 9-k
-s = Sym("R_Pack04", "RN", "R_Pack04", "4 isolated resistors, convex 4x0603 (e.g. CAY16-102J4).",
-        hide_pin_names=True, ref_at=(-2.54, 7.62), val_at=(-2.54, -7.62))
-s.rect(-2.54, 5.08, 2.54, -5.08, fill="background")
-for k in range(4):
-    y = 3.81 - G * k
-    s.gfx.append(rect_g(-1.524, y + 0.508, 1.524, y - 0.508, 0.2))
-    s.pin(k + 1, "~", "passive", -5.08, y, 0)
-    s.pin(8 - k, "~", "passive", 5.08, y, 180)
-s.footprint = "Resistor_SMD:R_Array_Convex_4x0603"
-SYMS["RN4"] = s
+# Waveshare MCP23017 IO Expansion Board (38 x 23 mm), plugged in upside down.
+# Pin numbers are the carrier footprint's: 1-10 = PB header (VCC, GND, PB7..PB0), 11-20 = PA header
+# (VCC, GND, PA0..PA7), 21-26 = the 6-pad I2C column (VCC, GND, SDA, SCL, INTA, INTB; pin 21 = square pad).
+# The module has its own decoupling and reset pull-up; A0-A2 are solder jumpers on the module (open = 1).
+SYMS["MCPMOD"] = ic(
+    "MCP23017_Module", "U", "Waveshare MCP23017 IO Expansion Board, 16 I/O, I2C (plugs into 2x 1x10 + 1x6 sockets).",
+    left=[(21, "VCC", "power_in"), (1, "VCC", "power_in"), (11, "VCC", "power_in"), None,
+          (23, "SDA", "bidirectional"), (24, "SCL", "input"), (25, "INTA", "output"), (26, "INTB", "output"),
+          None, None, None, None, None, None, (22, "GND", "power_in"), (2, "GND", "power_in"), (12, "GND", "power_in")],
+    right=[(13 + i, f"GPA{i}", "bidirectional") for i in range(8)] + [None] +
+          [(10 - i, f"GPB{i}", "bidirectional") for i in range(8)],
+    fp="Tester:Waveshare_MCP23017_Module_Inverted", width=15.24)
 
 # J1: 2x35 plated holes for wires to the DRC16-70S (pin n = DRC16 pin n)
 s = Sym("DRC16_Wire_Pads", "J", "DRC16_Wire_Pads",
@@ -151,33 +116,33 @@ for i in range(35):
 s.footprint = "Tester:DRC16_WirePads_2x35"
 SYMS["J70"] = s
 
-s = Sym("Conn_LCD_1x08", "J", "Conn_LCD_1x08", "1x8 header for the Waveshare 1.9inch LCD module cable.",
+s = Sym("Conn_LCD_1x08", "J", "Conn_LCD_1x08", "1x8 header for the Waveshare 1.9inch LCD module cable (pin order per silkscreen).",
         ref_at=(-2.54, 12.7), val_at=(-2.54, -12.7))
 s.rect(-2.54, 10.16, 10.16, -10.16)
-for i, nm in enumerate(["VCC", "GND", "DIN", "CLK", "CS", "DC", "RST", "BL"]):
+# J2 stands beside U1's west row: pins 1-5 sit level with U1 pins 20-24 (GP3 GP2 GND GP1 GP0), so those
+# five connect straight across. RST, BL and VCC arrive from below, through the space between U1's rows.
+# The LCD cable has separate DuPont ends, plugged per the silkscreen labels.
+for i, nm in enumerate(["DIN", "CLK", "GND", "CS", "DC", "RST", "BL", "VCC"]):
     s.pin(i + 1, nm, "passive", -5.08, 8.89 - G * i, 0)
 s.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical"
 SYMS["LCDH"] = s
 
-two_pin("R", "R", "R", "Resistor 0805.", [rect_g(-1.016, 2.54, 1.016, -2.54)], "Resistor_SMD:R_0805_2012Metric")
-two_pin("C", "C", "C", "Ceramic capacitor 0805.",
+two_pin("R", "R", "R", "Resistor, axial 1/8 W (DIN0204), mounted vertically.",
+        [rect_g(-1.016, 2.54, 1.016, -2.54)],
+        "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P2.54mm_Vertical")
+two_pin("C", "C", "C", "Ceramic disc capacitor, 2.5 mm pitch.",
         [poly([(-2.032, 0.508), (2.032, 0.508)], 0.4), poly([(-2.032, -0.508), (2.032, -0.508)], 0.4),
-         poly([(0, 2.54), (0, 0.508)]), poly([(0, -2.54), (0, -0.508)])], "Capacitor_SMD:C_0805_2012Metric")
-two_pin("L", "L", "L", "Power inductor 1 uH, Isat > 4.5 A, 7x7 mm.",
-        ["(arc (start 0 2.54) (mid 0.635 1.905) (end 0 1.27) (stroke (width 0.254) (type default)) (fill (type none)))",
-         "(arc (start 0 1.27) (mid 0.635 0.635) (end 0 0) (stroke (width 0.254) (type default)) (fill (type none)))",
-         "(arc (start 0 0) (mid 0.635 -0.635) (end 0 -1.27) (stroke (width 0.254) (type default)) (fill (type none)))",
-         "(arc (start 0 -1.27) (mid 0.635 -1.905) (end 0 -2.54) (stroke (width 0.254) (type default)) (fill (type none)))"],
-        "Inductor_SMD:L_7.3x7.3_H4.5")
+         poly([(0, 2.54), (0, 0.508)]), poly([(0, -2.54), (0, -0.508)])], "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm")
+two_pin("CP", "C_Polarized", "C", "Electrolytic capacitor, 6.3 mm, 2.5 mm pitch.",
+        [poly([(-2.032, 0.508), (2.032, 0.508)], 0.4), poly([(-2.032, -0.508), (2.032, -0.508)], 0.4),
+         poly([(0, 2.54), (0, 0.508)]), poly([(0, -2.54), (0, -0.508)]), poly([(-1.27, 1.524), (-0.254, 1.524)]),
+         poly([(-0.762, 2.032), (-0.762, 1.016)])], "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm")
 # LED / diodes: pin 1 = K (bottom), pin 2 = A (top) so current flows downwards
-for key, name, desc, fp in (("LED", "LED", "LED 0805.", "LED_SMD:LED_0805_2012Metric"),
-                            ("DS", "D_Schottky_V", "Schottky diode SMA (SS14).", "Diode_SMD:D_SMA"),
-                            ("DSW", "D_Small_V", "Signal diode SOD-123 (1N4148W).", "Diode_SMD:D_SOD-123")):
+for key, name, desc, fp in (("DS", "D_Schottky_V", "Schottky diode DO-41 (1N5817).", "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"),
+                            ("DSW", "D_Small_V", "Signal diode DO-35 (1N4148).", "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal")):
     s = Sym(name, "D", name, desc, hide_pin_names=True, ref_at=(3.81, 1.27), val_at=(3.81, -1.27))
     s.gfx += [poly([(-1.27, 1.27), (1.27, 1.27), (0, -1.27), (-1.27, 1.27)], 0.254),
               poly([(-1.27, -1.27), (1.27, -1.27)], 0.254), poly([(0, 2.54), (0, 1.27)]), poly([(0, -2.54), (0, -1.27)])]
-    if key == "LED":
-        s.gfx += [poly([(1.778, 0.254), (2.794, -0.762)]), poly([(1.778, -0.508), (2.794, -1.524)])]
     s.pin("2", "A", "passive", 0, 5.08, 270)
     s.pin("1", "K", "passive", 0, -5.08, 90)
     s.footprint = fp
@@ -186,31 +151,44 @@ two_pin("SW", "SW_Push", "SW", "Tactile switch 6x6 mm.",
         [poly([(0, 2.54), (0, 1.27)]), poly([(0, -2.54), (0, -1.27)]), poly([(-1.016, 1.27), (-1.016, -1.27)]),
          poly([(-1.524, 0), (-2.54, 0)]), poly([(-2.54, 1.016), (-2.54, -1.016)])],
         "Button_Switch_THT:SW_PUSH_6mm_H13mm")
-two_pin("BZ", "Buzzer_Active", "BZ", "Active buzzer 5 V, 12 mm, 7.6 mm pin spacing.",
+two_pin("BZ", "Buzzer_Active", "BZ", "Active buzzer, 3-5 V, 12 mm, 7.6 mm pin spacing.",
         [rect_g(-2.54, 2.54, 2.032, -2.54), poly([(2.032, 1.524), (3.302, 2.54), (3.302, -2.54), (2.032, -1.524)])],
         "Buzzer_Beeper:Buzzer_12x9.5RM7.6", names=("+", "-"))
-two_pin("BT", "Battery_18650", "BT", "18650 holder (Keystone 1042). Use a protected cell.",
-        [poly([(-2.54, 1.27), (2.54, 1.27)], 0.5), poly([(-1.27, 0.254), (1.27, 0.254)], 0.5),
-         poly([(0, 2.54), (0, 1.27)]), poly([(0, -2.54), (0, 0.254)])],
-        "Battery:BatteryHolder_Keystone_1042_1x18650", names=("+", "-"))
-s = Sym("SW_SPDT", "SW", "SW_SPDT", "Slide switch SPDT (C&K PCM12).", ref_at=(3.81, 3.81), val_at=(3.81, -3.81))
+s = Sym("SW_SPDT", "SW", "SW_SPDT", "Slide switch SPDT, right-angle THT (C&K OS102011MA1Q).", ref_at=(3.81, 3.81), val_at=(3.81, -3.81))
 s.gfx += [poly([(-2.54, 0), (1.778, 1.524)]), "(circle (center -2.54 0) (radius 0.508) (stroke (width 0) (type default)) (fill (type none)))"]
 s.pin("2", "C", "passive", -5.08, 0, 0, length=2.54)
 s.pin("1", "A", "passive", 5.08, 2.54, 180, length=2.54)
 s.pin("3", "B", "passive", 5.08, -2.54, 180, length=2.54)
-s.footprint = "Button_Switch_SMD:SW_SPDT_PCM12"
+s.footprint = "Button_Switch_THT:SW_Slide_SPDT_Angled_CK_OS102011MA1Q"
 SYMS["SPDT"] = s
-s = Sym("Q_NPN_BEC", "Q", "MMBT3904", "NPN transistor SOT-23 (1 = B, 2 = E, 3 = C).",
+s = Sym("Q_NPN_EBC", "Q", "2N3904", "NPN transistor TO-92 (1 = E, 2 = B, 3 = C).",
         ref_at=(5.08, 1.27), val_at=(5.08, -1.27))
 s.gfx += [poly([(0.635, 1.905), (0.635, -1.905)], 0.4), poly([(0.635, 0.635), (2.54, 2.54)]),
           poly([(0.635, -0.635), (2.54, -2.54)]),
           poly([(1.778, -2.286), (2.54, -2.54), (2.286, -1.778), (1.778, -2.286)], fill="outline"),
           "(circle (center 1.27 0) (radius 2.8194) (stroke (width 0.254) (type default)) (fill (type none)))"]
-s.pin("1", "B", "passive", -5.08, 0, 0, length=5.715)
-s.pin("2", "E", "passive", 2.54, -5.08, 90, length=2.54)
+s.pin("2", "B", "passive", -5.08, 0, 0, length=5.715)
+s.pin("1", "E", "passive", 2.54, -5.08, 90, length=2.54)
 s.pin("3", "C", "passive", 2.54, 5.08, 270, length=2.54)
-s.footprint = "Package_TO_SOT_SMD:SOT-23"
+s.footprint = "Package_TO_SOT_THT:TO-92_Inline_Wide"
 SYMS["Q"] = s
+# LM4040-2.0 shunt reference, TO-92 (TI LP package: 1 = must float or tie to anode, 2 = cathode, 3 = anode)
+s = Sym("LM4040_TO92", "U", "LM4040-2.0", "2.048 V shunt voltage reference, TO-92 (e.g. LM4040C20ILP).",
+        ref_at=(3.81, 2.54), val_at=(3.81, -2.54))
+s.gfx += [poly([(-1.27, -1.27), (1.27, -1.27)], 0.254), poly([(-1.27, -1.27), (0, 1.27), (1.27, -1.27)], 0.254),
+          poly([(-1.27, 1.27), (1.27, 1.27), (1.27, 0.762)], 0.254), poly([(0, 2.54), (0, 1.27)]), poly([(0, -2.54), (0, -1.27)])]
+s.pin("2", "K", "passive", 0, 5.08, 270)
+s.pin("3", "A", "passive", 0, -5.08, 90)
+s.pin("1", "NC_A", "passive", -2.54, -5.08, 90)
+s.footprint = "Package_TO_SOT_THT:TO-92_Inline_Wide"
+SYMS["VREF"] = s
+s = Sym("Conn_Wire_2", "J", "Conn_Wire_2", "2 plated holes for the TP4056 module output wires (1 = +, 2 = -).",
+        ref_at=(-2.54, 5.08), val_at=(-2.54, -5.08))
+s.rect(-2.54, 2.54, 5.08, -2.54)
+s.pin("1", "OUT+", "passive", -5.08, 1.27, 0)
+s.pin("2", "OUT-", "passive", -5.08, -1.27, 0)
+s.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+SYMS["W2"] = s
 s = Sym("MountingHole", "H", "MountingHole", "M3 mounting hole.", ref_at=(2.54, 0.635), val_at=(2.54, -1.905))
 s.gfx.append("(circle (center 0 0) (radius 1.27) (stroke (width 0.254) (type default)) (fill (type none)))")
 s.footprint = "MountingHole:MountingHole_3.2mm_M3"
@@ -241,79 +219,29 @@ def cap_to_gnd(sh, ref, x, y, net, value):
     return c
 
 
-def snubber(sh, rref, cref, x, y, net):
-    """2 ohm + 10 uF in series to GND (IP5306 datasheet)."""
-    r = sh.place("R", rref, x, y, value="2R")
-    c = sh.place("C", cref, x, y + 12.7, value="10uF")
-    sh.wire(r["1"], (x, y - 7.62)); sh.label(net, (x, y - 7.62), 0)
-    sh.wire(r["2"], c["1"])
-    sh.stub_power(c["2"], "GND", "D")
-
-
-# ---- USB-C charge input ----------------------------------------------------------
-usb = S1.place("USBC", "J3", 30.48, 63.5, value="USB-C (charge)")
-L(usb["A4"], "VBUS", "R")
-for p, rref in (("A5", "R13"), ("B5", "R14")):
-    pt = usb[p]
-    r = S1.place("R", rref, pt[0] + 12.7, pt[1] + 5.08, value="5.1k")
-    S1.wire(pt, (pt[0] + 12.7, pt[1])); S1.wire((pt[0] + 12.7, pt[1]), r["1"])
-    S1.stub_power(r["2"], "GND", "D")
-for p in ("A6", "A7", "A8", "B8"):
-    S1.nc(usb[p])
-side_power(S1, usb["A1"], "GND", "R")
-S1.wire(usb["SH"], (usb["SH"][0] + G, usb["SH"][1])); S1.wire((usb["SH"][0] + G, usb["SH"][1]), (usb["A1"][0] + G, usb["A1"][1]))
-
-# ---- IP5306 charger / boost ---------------------------------------------------------
-ipx, ipy = 101.6, 60.96
-ip = S1.place("IP5306", "U4", ipx, ipy)
-L(ip["VIN"], "VBUS", "L")
-L(ip["KEY"], "IP_KEY", "L")
-L(ip["LED1"], "IP_LED1", "L")
-L(ip["LED2"], "VBAT", "L")       # 2-LED mode: LED2 tied to BAT
-L(ip["LED3"], "IP_LED3", "L")
-L(ip["VOUT"], "VOUT", "R")
-L(ip["SW"], "IP_SW", "R")
-L(ip["BAT"], "VBAT", "R")
-S1.stub_power(ip["GND"], "GND", "D")
-l1 = S1.place("L", "L1", 132.08, 48.26, value="1uH Isat>4.5A")
-S1.wire(l1["1"], (132.08, 40.64)); S1.label("IP_SW", (132.08, 40.64), 0)
-S1.wire(l1["2"], (132.08, 55.88)); S1.label("VBAT", (132.08, 55.88), 0)
-cap_to_gnd(S1, "C10", 50.8, 96.52, "VBUS", "10uF")
-snubber(S1, "R10", "C11", 63.5, 96.52, "VBUS")
-cap_to_gnd(S1, "C12", 81.28, 96.52, "VBAT", "10uF")
-snubber(S1, "R12", "C13", 93.98, 96.52, "VBAT")
-for i, ref in enumerate(("C14", "C15", "C16")):
-    cap_to_gnd(S1, ref, 111.76 + i * 10.16, 96.52, "VOUT", "22uF")
-# status LEDs (2-LED mode: LED1 = charging/full, LED3 = discharging/low battery)
-for ref, net, val, x in (("D3", "IP_LED1", "CHG red", 147.32), ("D4", "IP_LED3", "BAT green", 157.48)):
-    d = S1.place("LED", ref, x, 96.52, value=val)
-    S1.wire(d["2"], (x, 88.9)); S1.label(net, (x, 88.9), 0)
-    S1.stub_power(d["1"], "GND", "D")
-# KEY: 10k + button to GND (short press wakes the boost)
-r11 = S1.place("R", "R11", 170.18, 91.44, value="10k")
-sw5 = S1.place("SW", "SW5", 170.18, 109.22, value="PWR KEY")
-S1.wire(r11["1"], (170.18, 83.82)); S1.label("IP_KEY", (170.18, 83.82), 0)
-S1.wire(r11["2"], sw5["1"])
-S1.stub_power(sw5["2"], "GND", "D")
-# battery
-bt = S1.place("BT", "BT1", 182.88, 96.52, value="18650 (protected)")
-S1.wire(bt["+"], (182.88, 88.9)); S1.label("VBAT", (182.88, 88.9), 0)
-S1.wire(bt["-"], (182.88, 104.14)); S1.power("GND", 182.88, 104.14)
-S1.wire((182.88, 104.14), (190.5, 104.14)); S1.power("PWR_FLAG", 190.5, 104.14)
-
-# ---- power switch, VSYS diode, battery sense ------------------------------------------
+# ---- battery input from the TP4056 module, power switch, VSYS diode, battery sense ---------------
+# The TP4056 USB-C module (charger + DW01 protection) holds the LiPo on its B+/B- pads; its OUT+/OUT-
+# (the protected battery) are wired to J3. SW1 switches the battery to VSYS through D1, which stops
+# USB 5 V on the RP2350-ETH (while flashing) from back-feeding the LiPo.
+j3 = S1.place("W2", "J3", 30.48, 63.5, value="TP4056 OUT")
+S1.wire(j3["OUT+"], (22.86, j3["OUT+"][1])); S1.label("VBAT", (22.86, j3["OUT+"][1]), 180)
+S1.wire(j3["OUT-"], (22.86, j3["OUT-"][1])); S1.wire((22.86, j3["OUT-"][1]), (22.86, 71.12)); S1.power("GND", 22.86, 71.12)
+S1.wire((22.86, 71.12), (15.24, 71.12)); S1.power("PWR_FLAG", 15.24, 71.12)
+S1.wire((22.86, j3["OUT+"][1]), (22.86, 55.88)); S1.power("PWR_FLAG", 22.86, 55.88)
 sw1 = S1.place("SPDT", "SW1", 50.8, 132.08, value="POWER")
-L(sw1["C"], "VOUT", "L")
-S1.wire(sw1["A"], (63.5, sw1["A"][1])); S1.power("+5V", 63.5, sw1["A"][1])
-S1.wire((63.5, sw1["A"][1]), (71.12, sw1["A"][1])); S1.power("PWR_FLAG", 71.12, sw1["A"][1])
+L(sw1["C"], "VBAT", "L")
+L(sw1["A"], "VBAT_SW", "R")
 S1.nc(sw1["B"])
-d1 = S1.place("DS", "D1", 83.82, 137.16, value="SS14")
-S1.wire(d1["2"], (83.82, 129.54)); S1.power("+5V", 83.82, 129.54)
+d1 = S1.place("DS", "D1", 83.82, 137.16, value="1N5817")
+S1.wire(d1["2"], (83.82, 129.54)); S1.label("VBAT_SW", (83.82, 129.54), 0)
 S1.wire(d1["1"], (83.82, 147.32)); S1.label("VSYS", (83.82, 147.32), 0)
+c2 = S1.place("CP", "C2", 71.12, 160.02, value="47uF 10V")
+S1.wire(c2["1"], (71.12, 152.4)); S1.label("VSYS", (71.12, 152.4), 0)
+S1.stub_power(c2["2"], "GND", "D")
 r1 = S1.place("R", "R1", 101.6, 132.08, value="100k")
 r2 = S1.place("R", "R2", 101.6, 147.32, value="100k")
 c1 = S1.place("C", "C1", 114.3, 147.32, value="100n")
-S1.wire(r1["1"], (101.6, 124.46)); S1.label("VBAT", (101.6, 124.46), 0)
+S1.wire(r1["1"], (101.6, 124.46)); S1.label("VBAT_SW", (101.6, 124.46), 0)
 S1.wire(r1["2"], (101.6, 139.7)); S1.wire((101.6, 139.7), r2["1"])
 S1.wire((101.6, 139.7), (114.3, 139.7)); S1.wire((114.3, 139.7), c1["1"])
 S1.wire((114.3, 139.7), (124.46, 139.7)); S1.label("VBAT_SENSE", (124.46, 139.7), 0)
@@ -321,14 +249,24 @@ S1.stub_power(r2["2"], "GND", "D"); S1.stub_power(c1["2"], "GND", "D")
 for xy in ((101.6, 139.7), (114.3, 139.7)):
     S1.items.append(f"(junction (at {n(xy[0])} {n(xy[1])}) (diameter 0) (color 0 0 0 0) (uuid {gk.U()}))")
 
+# ---- 2.048 V reference on ADC2: measures the real 3.3 V rail (it sags with the battery below ~3.7 V) ----
+r7 = S1.place("R", "R7", 134.62, 91.44, value="4.7k")
+u4 = S1.place("VREF", "U4", 134.62, 109.22, value="LM4040-2.0")
+S1.wire(r7["1"], (134.62, 83.82)); S1.power("+3V3", 134.62, 83.82)
+S1.wire(r7["2"], u4["K"])
+S1.wire((134.62, 101.6), (142.24, 101.6)); S1.label("VREF_2V048", (142.24, 101.6), 0)
+S1.items.append(f"(junction (at 134.62 101.6) (diameter 0) (color 0 0 0 0) (uuid {gk.U()}))")
+S1.stub_power(u4["A"], "GND", "D")
+S1.wire(u4["NC_A"], (132.08, 116.84)); S1.wire((132.08, 116.84), (134.62, 116.84))
+
 # ---- buzzer --------------------------------------------------------------------------
-bz = S1.place("BZ", "BZ1", 152.4, 134.62, value="Buzzer 5V active")
-d2 = S1.place("DSW", "D2", 142.24, 134.62, value="1N4148W")
+bz = S1.place("BZ", "BZ1", 152.4, 134.62, value="Buzzer 3-5V active")
+d2 = S1.place("DSW", "D2", 142.24, 134.62, value="1N4148")
 q1 = S1.place("Q", "Q1", 149.86, 152.4)
 r3 = S1.place("R", "R3", 134.62, 162.56, value="1k")
 r4 = S1.place("R", "R4", 134.62, 177.8, value="10k")
-S1.wire(bz["+"], (152.4, 127.0)); S1.power("+5V", 152.4, 127.0)
-S1.wire(d2["1"], (142.24, 127.0)); S1.wire((142.24, 127.0), (152.4, 127.0))       # D2 K -> +5V
+S1.wire(bz["+"], (152.4, 127.0)); S1.label("VSYS", (152.4, 124.46), 0); S1.wire((152.4, 127.0), (152.4, 124.46))
+S1.wire(d2["1"], (142.24, 127.0)); S1.wire((142.24, 127.0), (152.4, 127.0))       # D2 K -> VSYS
 S1.wire(bz["-"], (152.4, 142.24)); S1.wire((152.4, 142.24), q1["C"])
 S1.wire(d2["2"], (142.24, 142.24)); S1.wire((142.24, 142.24), (152.4, 142.24))   # D2 A -> collector
 S1.stub_power(q1["E"], "GND", "D")
@@ -347,11 +285,12 @@ for pn, side in (("3", "L"), ("8", "L"), ("17", "R"), ("22", "R")):
 side_power(S1, u1["3V3(OUT)"], "+3V3", "L")
 L(u1["GP26/ADC0"], "VBAT_SENSE", "L")
 L(u1["GP27/ADC1"], "BUZZER", "L")
-L(u1["GP22"], "BTN_START", "L")
-for nm in ("VBUS", "3V3_EN", "ADC_VREF", "GP28/ADC2", "RUN"):
+L(u1["GP22"], "LCD_BL", "L")
+L(u1["GP28/ADC2"], "VREF_2V048", "L")
+for nm in ("VBUS", "3V3_EN", "ADC_VREF", "RUN"):
     S1.nc(u1[nm])
 for gp, net in (("GP0", "LCD_DC"), ("GP1", "LCD_CS"), ("GP2", "LCD_SCK"), ("GP3", "LCD_MOSI"),
-                ("GP6", "LCD_RST"), ("GP7", "LCD_BL"), ("GP8", "BTN_UP"), ("GP9", "BTN_NEXT")):
+                ("GP6", "LCD_RST"), ("GP7", "BTN_UP"), ("GP8", "BTN_NEXT"), ("GP9", "BTN_START")):
     L(u1[gp], net, "R")
 S1.stub_label(u1["GP4"], "I2C_SDA", "R", glob=True)
 S1.stub_label(u1["GP5"], "I2C_SCL", "R", glob=True)
@@ -380,15 +319,18 @@ S1.items.append(
     f'  (property "Sheetname" "Inputs" (at {n(SX)} {n(SY - 0.7)} 0) {eff("left bottom")})\n'
     f'  (property "Sheetfile" "inputs.kicad_sch" (at {n(SX)} {n(SY + SH + 0.6)} 0) {eff("left top")})\n'
     f'  (instances (project {q(PROJECT)} (path "/{ROOT}" (page "2"))))\n)')
-S1.text("Sheet 2: J1 DRC16 wire pads, 1k arrays,\n2x MCP23017 (0x27, 0x26), I2C pull-ups.", SX, SY + SH + 5.08)
+S1.text("Sheet 2: J1 DRC16 wire pads,\n2x MCP23017 modules (0x27, 0x26), I2C pull-ups.", SX, SY + SH + 5.08)
 
 S1.text("RELAYBOX TESTER PCB - NOTES", 20.32, 200.66, size=1.778, bold=True)
-S1.text("1. IP5306 circuit per the Injoinic datasheet (2-LED mode): L1 1 uH (Isat > 4.5 A, DCR < 10 mOhm), 10 uF on VIN and BAT\n"
-        "   with 2R + 10 uF snubbers, 3x 22 uF on VOUT, all ceramic >= 16 V. Charge current up to 2.1 A: keep VBUS/SW/VBAT/VOUT/GND wide.\n"
-        "2. D3 CHG: blinks while charging, on when full. D4 BAT: on while running, blinks when the battery is low.\n"
-        "   SW5 (PWR KEY) wakes the boost if it went to standby; the tester load (> 45 mA) keeps it running.\n"
-        "3. SW1 switches the 5 V output. D1 lets USB on the RP2350-ETH and the battery both feed VSYS.\n"
-        "4. Netlist and GPIO use match ../hardware and firmware/src/pins.h.", 20.32, 205.74)
+S1.text("1. Through-hole parts only. Plug-in modules: U1 RP2350-ETH, U2/U3 Waveshare MCP23017 boards, and a TP4056\n"
+        "   USB-C charger module (off-board, wired to J3) that holds a 1-cell 3.7 V LiPo on its B+/B- pads.\n"
+        "2. SW1 switches the battery to VSYS through D1 (1N5817); D1 stops USB 5 V on the RP2350-ETH from back-feeding\n"
+        "   the LiPo. The RP2350-ETH's ME6217 LDO makes 3.3 V from VSYS (3.0-4.2 V).\n"
+        "3. BZ1 is an active buzzer rated 3-5 V (runs from the battery voltage).\n"
+        "   U4 (2.048 V) on GP28/ADC2 lets the firmware measure the 3.3 V ADC reference, which sags at low battery.\n"
+        "4. Two-layer board made by JLCPCB, through-hole parts only, GND pour on both layers.\n"
+        "   U1 stands with GP0-GP9 facing the board so every signal leaves on its own lane; GP22 drives the\n"
+        "   backlight and GP7-GP9 the buttons. GPIO use matches firmware/src/pins.h.", 20.32, 205.74)
 
 # =============================================================================
 # Sheet 2: inputs
@@ -422,37 +364,23 @@ for side, pts in bus_pts.items():
     S2.wire(last, (last[0], last[1] + 5.08)); S2.power("GND", last[0], last[1] + 5.08)
     S2.text("COM bus", last[0] - 2.54, pts[0][1] - 5.08)
 
-for k in range(8):                       # RN1: R1-R4 ... RN8: R29-R32
-    rx, ry = 134.62 + (k % 2) * 33.02, 50.8 + (k // 2) * 22.86
-    rn = S2.place("RN4", f"RN{k + 1}", rx, ry, value="4x 1k")
-    for j in range(4):
-        r = 4 * k + j + 1
-        S2.stub_label(rn[str(j + 1)], f"R{r}_NO", "L")
-        S2.stub_label(rn[str(8 - j)], f"R{r}_IN", "R")
-
-for ref, (mx, my), addr, straps, base in (("U2", (238.76, 66.04), "0x27", ("+3V3", "+3V3", "+3V3"), 0),
-                                          ("U3", (238.76, 152.4), "0x26", ("GND", "+3V3", "+3V3"), 16)):
-    u = S2.place("MCPIC", ref, mx, my, value=f"MCP23017 @{addr}")
-    side_power(S2, u["VDD"], "+3V3", "L")
-    side_power(S2, u["VSS"], "GND", "L")
+for ref, (mx, my), addr, jumpers, base in (("U2", (238.76, 66.04), "0x27", "all open", 0),
+                                           ("U3", (238.76, 152.4), "0x26", "A0 shorted", 16)):
+    u = S2.place("MCPMOD", ref, mx, my, value=f"MCP23017 module @{addr}")
+    # power through the I2C header only: the module ties its VCC/GND pins together, so the IO-header
+    # VCC/GND pins stay unconnected: the module is powered through its I2C header (pins 21/22)
+    side_power(S2, u["21"], "+3V3", "L")
+    side_power(S2, u["22"], "GND", "L")
+    for pn in ("1", "11", "2", "12"):
+        S2.nc(u[pn])
     S2.stub_label(u["SCL"], "I2C_SCL", "L", glob=True)
     S2.stub_label(u["SDA"], "I2C_SDA", "L", glob=True)
-    for a, net in zip(("A0", "A1", "A2"), straps):
-        side_power(S2, u[a], net, "L")
-    S2.stub_label(u["~{RESET}"], f"{ref}_RST", "L")
-    for p in ("INTA", "INTB", "11", "14"):
+    for p in ("INTA", "INTB"):
         S2.nc(u[p])
     for i in range(8):
-        S2.stub_label(u[f"GPA{i}"], f"R{base + i + 1}_IN", "R")
-        S2.stub_label(u[f"GPB{i}"], f"R{base + 9 + i}_IN", "R")
-    # decoupling + reset pull-up
-    c = S2.place("C", "C2" if ref == "U2" else "C3", mx - 30.48, my - 15.24, value="100n")
-    S2.wire(c["1"], (mx - 30.48, my - 22.86)); S2.power("+3V3", mx - 30.48, my - 22.86)
-    S2.stub_power(c["2"], "GND", "D")
-    r = S2.place("R", "R7" if ref == "U2" else "R8", mx - 40.64, my - 15.24, value="10k")
-    S2.wire(r["1"], (mx - 40.64, my - 22.86)); S2.power("+3V3", mx - 40.64, my - 22.86)
-    S2.wire(r["2"], (mx - 40.64, my - 7.62)); S2.label(f"{ref}_RST", (mx - 40.64, my - 7.62), 0)
-    S2.text(f"I2C address {addr} (A2 A1 A0 = {'1 1 1' if ref == 'U2' else '1 1 0'})", mx - 7.62, my + 30.48)
+        S2.stub_label(u[f"GPA{i}"], f"R{base + i + 1}_NO", "R")
+        S2.stub_label(u[f"GPB{i}"], f"R{base + 9 + i}_NO", "R")
+    S2.text(f"I2C address {addr}: module jumpers A0-A2 {jumpers}", mx - 7.62, my + 30.48)
 for ref, net, x in (("R5", "I2C_SDA", 300.99), ("R6", "I2C_SCL", 313.69)):
     r = S2.place("R", ref, x, 50.8, value="4.7k")
     S2.wire(r["1"], (x, 43.18)); S2.power("+3V3", x, 43.18)
@@ -518,12 +446,46 @@ def write_footprints():
     L_.append(")")
     open(os.path.join(OUT, "Tester.pretty", "RP2350-ETH_Socket.kicad_mod"), "w").write("\n".join(L_) + "\n")
 
+    # Waveshare MCP23017 IO Expansion Board, plugged in upside down (component side facing the carrier).
+    # Measured from Waveshare's dimension drawing, module seen from its component side, origin at its
+    # top-left corner: 38 x 23 mm; PB header (VCC, GND, PB7..PB0) at y 1.34, PA header (VCC, GND, PA0..PA7)
+    # at y 21.66, first pins 5.96 mm from the left edge, 2.54 mm pitch; I2C pads at x 1.33, y 17.85 (VCC,
+    # square) up to 5.15 (INTB). Upside down it is mirrored left-right: X = 19 - x, Y = y - 11.5.
+    # Courtyard only around the pin strips: low parts may sit under the module, which is
+    # about 11 mm above the carrier on 8.5 mm sockets.
+    L_ = fp_header("Waveshare_MCP23017_Module_Inverted",
+                   "Waveshare MCP23017 IO Expansion Board upside down on 2x 1x10 + 1x6 2.54 mm sockets")
+    def mx_(x): return 19 - x
+    for k in range(10):
+        X = mx_(5.96 + 2.54 * k)
+        L_.append(fp_pad(1 + k, X, 1.34 - 11.5))
+        L_.append(fp_pad(11 + k, X, 21.66 - 11.5))
+    for j, y in enumerate((17.85, 15.31, 12.77, 10.23, 7.69, 5.15)):
+        L_.append(fp_pad(21 + j, mx_(1.33), y - 11.5, shape="rect" if j == 0 else "circle"))
+    L_ += fp_rect(-19, -11.5, 19, 11.5, "F.Fab", 0.1)
+    L_ += fp_rect(-19, -11.5, -11, 11.5, "F.Fab", 0.1)            # PH2.0 socket end (faces the carrier)
+    L_.append(fp_text("PH2.0", -15, 0, layer="F.Fab", size=1.0, rot=90))
+    L_.append(fp_text("MCP23017 module, parts down", 0, 0, layer="F.Fab", size=1.0))
+    xa, xb = mx_(5.96 + 2.54 * 9) - 1.5, mx_(5.96) + 1.5
+    for yy in (1.34 - 11.5, 21.66 - 11.5):
+        L_ += fp_rect(xa, yy - 1.5, xb, yy + 1.5, "F.CrtYd", 0.05)
+        L_ += fp_rect(xa + 0.2, yy - 1.3, xb - 0.2, yy + 1.3, "F.SilkS", 0.12)
+    L_ += fp_rect(mx_(1.33) - 1.5, 5.15 - 11.5 - 1.5, mx_(1.33) + 1.5, 17.85 - 11.5 + 1.5, "F.CrtYd", 0.05)
+    L_ += fp_rect(mx_(1.33) - 1.3, 5.15 - 11.5 - 1.3, mx_(1.33) + 1.3, 17.85 - 11.5 + 1.3, "F.SilkS", 0.12)
+    L_.append(fp_text("I2C", mx_(1.33) + 2.6, 0, size=0.8, rot=90))
+    L_.append(fp_text("PB", 0, 1.34 - 11.5 - 2.2, size=0.8))
+    L_.append(fp_text("PA", 0, 21.66 - 11.5 + 2.2, size=0.8))
+    L_.append(")")
+    open(os.path.join(OUT, "Tester.pretty", "Waveshare_MCP23017_Module_Inverted.kicad_mod"), "w").write("\n".join(L_) + "\n")
+
     # DRC16 wire pads. The holes are for hand-soldered wires, so their physical order is free: they are
-    # grouped by relay in the same left-to-right order as the resistor arrays / MCP23017 inputs
-    # (R9-R16 | R1-R8 | R25-R32 | R17-R24), each relay's NO hole above its COM hole, groups 25.4 mm apart.
+    # grouped by relay under the module header that reads them (R16-R9 | R8-R1 | R32-R25 | R24-R17),
+    # each relay's NO hole above its COM hole, groups 25.4 mm apart.
     # The DRC16 pin number is printed beside every hole; the 6 unused pins sit at the right end.
     L_ = fp_header("DRC16_WirePads_2x35", "70 plated holes for wires to a DRC16-70S, pad n = DRC16 pin n, grouped by relay")
-    groups = [list(range(9, 17)), list(range(1, 9)), list(range(25, 33)), list(range(17, 25))]
+    # Within each group the holes run in the order that lets every NO track reach its module header pin
+    # without crossing (the PB/PA headers stand vertically beside the modules).
+    groups = [list(range(16, 8, -1)), list(range(8, 0, -1)), list(range(32, 24, -1)), list(range(24, 16, -1))]
     ROW_NO, ROW_COM = 0.0, 6.35
     for g, rel in enumerate(groups):
         for i, r in enumerate(rel):
@@ -534,7 +496,7 @@ def write_footprints():
             L_.append(fp_pad(com, x, ROW_COM, size=1.6))
             L_.append(fp_text(str(no), x, ROW_NO - 2.2, size=0.8, rot=90))
             L_.append(fp_text(str(com), x, ROW_COM + 2.2, size=0.8, rot=90))
-        L_.append(fp_text(f"R{rel[0]}-R{rel[-1]}  NO", g * 25.4 + 8.89, ROW_NO - 4.6, size=0.9))
+        L_.append(fp_text(f"R{max(rel)}-R{min(rel)}  NO", g * 25.4 + 8.89, ROW_NO - 4.6, size=0.9))
         L_.append(fp_text("COM", g * 25.4 + 8.89, ROW_COM + 4.6, size=0.9))
     unused = sorted(set(range(1, 71)) - {p_ for r in range(1, 33) for p_ in gk.J2_MAP[r]})
     for i, pn in enumerate(unused):
@@ -551,16 +513,16 @@ def write_footprints():
 def write_sch(fname, file_uuid, sheet, title, c1, root):
     tail = '\n(sheet_instances (path "/" (page "1")))' if root else ""
     txt = (f'(kicad_sch (version 20230121) (generator eeschema)\n(uuid {file_uuid})\n(paper "A3")\n'
-           f'{gk.title_block(title, c1, "RelayBox Tester PCB Rev A")}\n{gk.lib_symbols(sheet.used)}\n' +
+           f'{gk.title_block(title, c1, "RelayBox Tester PCB Rev D")}\n{gk.lib_symbols(sheet.used)}\n' +
            "\n".join(sheet.items) + f"{tail}\n)\n")
     open(os.path.join(OUT, fname), "w").write(txt)
 
 
 def main():
     write_sch(f"{PROJECT}.kicad_sch", ROOT, S1, "RelayBox Tester PCB - Power, Controller, UI",
-              "Sheet 1: IP5306 charger/boost, RP2350-ETH, buzzer, buttons, LCD header", True)
+              "Sheet 1: battery input, power switch, RP2350-ETH, buzzer, buttons, LCD header", True)
     write_sch("inputs.kicad_sch", SUB_FILE, S2, "RelayBox Tester PCB - Inputs",
-              "Sheet 2: DRC16 wire pads, 1k arrays, 2x MCP23017", False)
+              "Sheet 2: DRC16 wire pads, 2x MCP23017 modules", False)
     used = S1.used | S2.used
     open(os.path.join(OUT, "Tester.kicad_sym"), "w").write(
         '(kicad_symbol_lib (version 20220914) (generator kicad_symbol_editor)\n' +
@@ -578,18 +540,20 @@ def main():
                 "diff_pair_width": 0.2, "wire_width": 6, "bus_width": 12, "line_style": 0,
                 "pcb_color": "rgba(0, 0, 0, 0.000)", "schematic_color": "rgba(0, 0, 0, 0.000)"}
     # sheet-level labels get a "/" prefix in KiCad net names; +5V/+3V3/GND are global power nets
-    power_nets = ["/VBUS", "/VBAT", "/IP_SW", "/VOUT", "+5V"]
+    power_nets = ["/VBAT", "/VBAT_SW", "/VSYS"]
     net_settings = {
-        # Power 0.6 mm: the widest track that can enter the IP5306 (eSOP-8) and USB-C pads without necking down.
-        # The charge loop is only a few mm long and sits on solid GND copper on both layers.
-        "classes": [nc("Default", 0.25), nc("Power", 0.6, 0.2, 0.8, 0.4), nc("Supply", 0.4, 0.2, 0.7, 0.35)],
+        # Two-layer board made by JLCPCB (plated holes, solder mask): 0.3 mm signal tracks, 0.2 mm gaps,
+        # 0.7 / 0.35 mm vias, all comfortably inside their standard process.
+        "classes": [nc("Default", 0.3, 0.2, 0.7, 0.35), nc("Power", 0.8, 0.25, 0.8, 0.4), nc("Supply", 0.5, 0.2, 0.7, 0.35)],
         "meta": {"version": 3},
         "netclass_patterns": [{"netclass": "Power", "pattern": p_} for p_ in power_nets] +
-                             [{"netclass": "Supply", "pattern": p_} for p_ in ("+3V3", "/VSYS", "GND")],
+                             [{"netclass": "Supply", "pattern": p_} for p_ in ("+3V3", "GND")],
     }
     pro = {"board": {"design_settings": {"rules": {"min_clearance": 0.2, "min_track_width": 0.2,
-                                                   "min_via_diameter": 0.45, "min_through_hole_diameter": 0.2,
-                                                   "min_copper_edge_clearance": 0.4}}},
+                                                   "min_via_diameter": 0.6, "min_through_hole_diameter": 0.3,
+                                                   "min_via_annular_width": 0.13, "min_hole_to_hole": 0.5,
+                                                   "min_copper_edge_clearance": 0.3,
+                                                   "min_resolved_spokes": 2}}},
            "net_settings": net_settings, "boards": [], "cvpcb": {"equivalence_files": []},
            "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
            "meta": {"filename": f"{PROJECT}.kicad_pro", "version": 1},

@@ -1,9 +1,10 @@
-// RelayBox Tester: 3D-printed case for the carrier PCB (RelayBoxTester/pcb, Rev A, 140 x 118 mm)
+// RelayBox Tester: 3D-printed case for the carrier PCB (RelayBoxTester/pcb, Rev B, 140 x 118 mm)
 //
 // Parts (select with -D 'part="..."', see export_stl.sh):
 //   base      tray with PCB standoffs and the side openings (USB-C, power switch, RJ45, cable exit)
-//   lid       top with the LCD window, button and LED holes, the PCB clamp posts and the cable clamp tongue
-//   button    plunger for a 13 mm tactile switch (print 4: UP, NEXT, START, PWR KEY)
+//   lid       top with the LCD window, button holes, charge-LED window, the PCB clamp posts, LiPo hold-down ribs
+//             and the cable clamp tongue
+//   button    plunger for a 13 mm tactile switch (print 3: UP, NEXT, START)
 //   retainer  clamp bar that holds the LCD module in the lid (2x M2.5 x 6 self-tapping screws)
 //   assembly  everything in place, for viewing
 //
@@ -14,21 +15,22 @@
 // All positions are in PCB coordinates (mm, origin at the board's top-left corner, y pointing down, as
 // in KiCad), so they can be checked against RelayBoxTesterPCB.kicad_pcb.
 
-part = "button";
-cable = "ribbon";        // DRC16 cable through the bottom wall: "ribbon" (70-way flat) or "round" (sleeved bundle)
+part = "assembly";
+cable = "round";        // DRC16 cable through the bottom wall: "ribbon" (70-way flat) or "round" (sleeved bundle)
 
 $fn = 48;
 
 // ---- board and stack-up --------------------------------------------------------------------------
-BW = 140; BH = 118;              // PCB size
+BW = 124; BH = 102;              // PCB size (Rev D)
 PCB_T = 1.6;
-HOLES = [[4, 4], [136, 4], [4, 114], [136, 114]];
+HOLES = [[4, 4], [121.3, 4], [4, 70], [121.3, 98]];   // bottom-left screw sits above J1
 
 WALL = 2.4;                       // side wall
 GAP = 0.5;                        // PCB to wall clearance
 FLOOR = 2.0;
 STANDOFF = 5.0;                   // PCB bottom above the floor (THT leads need ~2 mm)
-INNER_H = 24.0;                   // PCB top to lid underside: battery in holder ~20.5, RJ45 on headers ~21
+INNER_H = 24.0;                   // PCB top to lid underside: RJ45 on headers ~21, MCP23017 modules ~10,
+                                  // LiPo hanging from the lid 11 (so 3.9 clear above the modules)
 LID_T = 2.5;
 R_OUT = 3.0;                      // corner radius
 
@@ -42,23 +44,29 @@ Z_WALL = Z_TOP + INNER_H;         // top of the base walls = lid underside
 function cx(x) = WALL + GAP + x;
 function cy(y) = WALL + GAP + BH - y;
 
-// ---- parts on the board (from the PCB file) ------------------------------------------------------
-USB_Y = 44.0;  USB_Z = 1.6;              // J3 USB-C centre (z above PCB top)
-USB_OPEN = [13.0, 7.5];                  // fits a USB-C plug's overmold, so the plug seats fully
-SW1_Y = 58.0;  SW1_Z = 1.5;              // slide switch lever
-SW1_OPEN = [10.0, 5.0];
-U1_Y = 20.75;                            // RP2350-ETH centre line (RJ45 end overhangs the right edge by 1.3 mm)
+// ---- parts on the board (from the PCB file, Rev D) -----------------------------------------------
+// Walls: charger USB-C on the left, power switch on the right, RJ45 on the top, DRC16 cable out the
+// bottom. The LiPo is no longer on the board - it hangs from the lid over the MCP23017 modules.
+USB_X = 17.15;  USB_Z = 4.0;             // TP4056 USB-C on the LEFT wall: module taped flat (z above PCB top)
+USB_OPEN = [13.0, 8.5];                  // fits a plug's overmold, with room for module and tape variation
+SW1_X = 55.0;  SW1_Z = 2.0;              // OS102011MA1Q slide switch lever, right wall
+SW1_OPEN = [7.0, 5.0];
+U1_X = 105.11;                           // RP2350-ETH centre line; the RJ45 overhangs the top edge by 1.3 mm
 HDR_H = 8.5;                             // female header height: module PCB bottom above carrier PCB top
 RJ_W = 17.5; RJ_Z0 = HDR_H + 0.5; RJ_Z1 = HDR_H + 13.5;   // RJ45 opening (jack ~16 x 12, with margin)
 MOD_W = 22.5;                            // slot for the module PCB edge
-BUTTONS = [[103.25, 42.25], [116.25, 42.25], [129.25, 42.25], [22.25, 62.25]];   // UP NEXT START PWR
+BUTTONS = [[56.75, 15.95], [68.75, 15.95], [80.75, 15.95]];   // UP NEXT START (switch body centres)
 SW_H = 13.0;                             // tactile switch height incl. actuator
-LEDS = [[9, 64.5], [14, 64.5]];          // D3 CHG, D4 BAT
-BUZZER = [55.8, 40.0];
-J1_X = 74.5;                             // centre of the J1 wire-hole field
+CHG_WIN = [4.0, 10.0, 27.0, 24.0];       // thin lid window over the TP4056 module's charge LEDs
+CHG_WIN_T = 0.6;                         // remaining lid skin: light shows through in white/natural filament
+LIPO = [8.0, 38.0, 42.0, 90.0];          // LiPo pocket in the LID, over the MCP23017 modules
+LIPO_H = 11.0;                           // pouch (max 10 mm) + foam tape, hanging from the lid underside
+LIPO_RIB = 5.0;                          // how far the locating ribs reach down from the lid
+BUZZER = [37.8, 25.0];
+J1_X = 58.8;                             // centre of the J1 wire-hole field
 
 // LCD (Waveshare 1.9" module, 51.2 x 27.3, active area 42.72 x 22.70)
-LCD_C = [72.0, 60.0];
+LCD_C = [70.5, 53.0];
 LCD_M = [51.2, 27.3];
 LCD_WIN = [43.7, 23.7];
 LCD_WIN_OFS = [0, 0];                    // shift the window if the active area is off-centre on your module
@@ -82,11 +90,20 @@ module label(s, x, y, size = 3.2, rot = 0) {
 }
 
 // ---- openings shared by base and lid (the lid's locating lip must clear them too) -----------------
-module side_openings() {
-    slot_x(WALL / 2, cy(USB_Y), Z_TOP + USB_Z, USB_OPEN[0], USB_OPEN[1], 12, 2.5);
-    slot_x(WALL / 2, cy(SW1_Y), Z_TOP + SW1_Z, SW1_OPEN[0], SW1_OPEN[1], 12, 1.0);
-    slot_x(L - WALL / 2, cy(U1_Y), Z_TOP + (RJ_Z0 + RJ_Z1) / 2, RJ_W, RJ_Z1 - RJ_Z0, 12, 1.0);
-    slot_x(L - WALL / 2, cy(U1_Y), Z_TOP + HDR_H + 0.5, MOD_W, 2.6, 12, 0.5);
+// rounded opening through a wall that is normal to y (w along x, h along z)
+module slot_y(xc, yc, zc, w, h, depth = 10, r = 1.2) {
+    translate([xc, yc, zc]) rotate([90, 0, 0])
+        hull() for (a = [-1, 1], b = [-1, 1])
+            translate([a * (w / 2 - r), b * (h / 2 - r), -depth / 2]) cylinder(r = r, h = depth);
+}
+
+module openings() {
+    // left wall: TP4056 USB-C.  right wall: power switch lever
+    slot_x(WALL / 2, cy(USB_X), Z_TOP + USB_Z, USB_OPEN[0], USB_OPEN[1], 12, 2.5);
+    slot_x(L - WALL / 2, cy(SW1_X), Z_TOP + SW1_Z, SW1_OPEN[0], SW1_OPEN[1], 12, 1.0);
+    // top wall: RJ45 of the RP2350-ETH, plus a slot for the module's PCB edge below it
+    slot_y(cx(U1_X), D - WALL / 2, Z_TOP + (RJ_Z0 + RJ_Z1) / 2, RJ_W, RJ_Z1 - RJ_Z0, 12, 1.0);
+    slot_y(cx(U1_X), D - WALL / 2, Z_TOP + HDR_H + 0.5, MOD_W, 2.6, 12, 0.5);
 }
 
 // cable exit in the bottom wall: a notch from the top of the wall down to just above the PCB
@@ -114,20 +131,20 @@ module base() {
             }
             for (h = HOLES) translate([cx(h[0]), cy(h[1]), 0]) cylinder(d = 7, h = Z_PCB);
             // extra supports under the button rows, so pressing a button does not flex the board
-            for (p = [[110, 49.5], [22, 70]]) translate([cx(p[0]), cy(p[1]), 0]) cylinder(d = 5, h = Z_PCB);
+            for (p = [[72, 24], [62, 72]]) translate([cx(p[0]), cy(p[1]), 0]) cylinder(d = 5, h = Z_PCB);
         }
         for (h = HOLES) translate([cx(h[0]), cy(h[1]), -1]) {
             cylinder(d = 3.4, h = 20);
             cylinder(d = 6.5, h = 1 + 3);                       // M3 head counterbore
         }
-        side_openings();
+        openings();
         cable_notch();
-        // labels on the side walls
-        translate([0.5, cy(USB_Y), Z_TOP + USB_Z + 6]) rotate([90, 0, -90])
-            linear_extrude(1) text("5V", size = 3, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-        translate([0.5, cy(SW1_Y), Z_TOP + SW1_Z + 5.5]) rotate([90, 0, -90])
+        // labels beside the wall openings
+        translate([0.5, cy(USB_X), Z_TOP + USB_Z + 7.5]) rotate([90, 0, -90])
+            linear_extrude(1) text("USB-C", size = 3, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
+        translate([L - 0.5, cy(SW1_X), Z_TOP + SW1_Z + 5.5]) rotate([90, 0, 90])
             linear_extrude(1) text("ON", size = 3, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-        translate([L - 0.5, cy(U1_Y), Z_TOP + RJ_Z1 + 3.5]) rotate([90, 0, 90])
+        translate([cx(U1_X) - 14, D - 0.5, Z_TOP + RJ_Z1 + 3.0]) rotate([90, 0, 180])
             linear_extrude(1) text("ETH", size = 3, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
     }
 }
@@ -136,7 +153,6 @@ module base() {
 LIP_H = 3.0; LIP_T = 1.2; LIP_CLR = 0.25;
 GUIDE_LEN = 7.0;                         // plunger guide tube below the lid
 GUIDE_ID = 8.6;
-LED_TUBE_Z = 2.0;                        // light-pipe tubes stop 2 mm above the LEDs
 
 module lid() {
     difference() {
@@ -153,8 +169,11 @@ module lid() {
             for (h = HOLES) translate([cx(h[0]), cy(h[1]), Z_TOP]) cylinder(d = 7, h = INNER_H + 0.1);
             // plunger guides
             for (b = BUTTONS) translate([cx(b[0]), cy(b[1]), Z_WALL - GUIDE_LEN]) cylinder(d = GUIDE_ID + 3, h = GUIDE_LEN + 0.1);
-            // light-pipe tubes
-            for (p = LEDS) translate([cx(p[0]), cy(p[1]), Z_TOP + LED_TUBE_Z]) cylinder(d = 5.6, h = INNER_H);
+            // LiPo pocket on the lid underside: four ribs the taped-on pouch drops into
+            for (y = [LIPO[1], LIPO[3]]) translate([cx(LIPO[0]), cy(y) - 0.9, Z_WALL - LIPO_RIB])
+                cube([LIPO[2] - LIPO[0], 1.8, LIPO_RIB + 0.1]);
+            for (x = [LIPO[0], LIPO[2]]) translate([cx(x) - 0.9, cy(LIPO[3]), Z_WALL - LIPO_RIB])
+                cube([1.8, LIPO[3] - LIPO[1], LIPO_RIB + 0.1]);
             // LCD locating rim and retainer bosses
             translate([cx(LCD_C[0]), cy(LCD_C[1]), Z_WALL - 2]) difference() {
                 translate([-(LCD_M[0] / 2 + 1.5), -(LCD_M[1] / 2 + 1.5), 0]) cube([LCD_M[0] + 3, LCD_M[1] + 3, 2.1]);
@@ -181,8 +200,8 @@ module lid() {
         for (h = HOLES) translate([cx(h[0]), cy(h[1]), Z_TOP - 1]) cylinder(d = 4.0, h = 1 + 7);
         // button holes
         for (b = BUTTONS) translate([cx(b[0]), cy(b[1]), Z_WALL - GUIDE_LEN - 1]) cylinder(d = GUIDE_ID, h = 30);
-        // LED light-pipe holes (3 mm clear rod)
-        for (p = LEDS) translate([cx(p[0]), cy(p[1]), 0]) cylinder(d = 3.2, h = 60);
+        // charge-LED window: thin skin over the TP4056 module
+        translate([cx(CHG_WIN[0]), cy(CHG_WIN[3]), Z_WALL - 1]) cube([CHG_WIN[2] - CHG_WIN[0], CHG_WIN[3] - CHG_WIN[1], 1 + LID_T - CHG_WIN_T]);
         // LCD: pocket in the underside and a bevelled window
         translate([cx(LCD_C[0]) - (LCD_M[0] + 0.6) / 2, cy(LCD_C[1]) - (LCD_M[1] + 0.6) / 2, Z_WALL - 1])
             cube([LCD_M[0] + 0.6, LCD_M[1] + 0.6, 1 + LCD_POCKET]);
@@ -194,14 +213,13 @@ module lid() {
         // buzzer sound holes
         for (a = [0 : 60 : 359]) translate([cx(BUZZER[0]) + 4 * cos(a), cy(BUZZER[1]) + 4 * sin(a), 0]) cylinder(d = 1.8, h = 60);
         translate([cx(BUZZER[0]), cy(BUZZER[1]), 0]) cylinder(d = 1.8, h = 60);
-        // the lip and tongue must clear the side openings
-        side_openings();
+        // the lip and tongue must clear the wall openings
+        openings();
         // engraved labels
-        label("UP", 103.25, 50.5, 2.6); label("NEXT", 116.25, 50.5, 2.6); label("START", 129.25, 50.5, 2.6);
-        label("PWR", 22.25, 70.5);
-        label("CHG", 9, 73.5, 2.6, 90); label("BAT", 14, 73.5, 2.6, 90);
-        label("RELAYBOX TESTER", 74.5, 88, 4.5);
-        label("DRC16-70S CABLE TO RELAYBOX", J1_X, 111, 3);
+        label("UP", 56.75, 24.0, 2.6); label("NEXT", 68.75, 24.0, 2.6); label("START", 80.75, 24.0, 2.6);
+        label("CHARGE", 15.5, 29.0, 2.6);
+        label("RELAYBOX TESTER", 66.0, 76.0, 4.5);
+        label("DRC16-70S CABLE TO RELAYBOX", J1_X, 98.5, 3);
     }
 }
 

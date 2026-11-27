@@ -1,7 +1,7 @@
 // RelayBox Tester firmware
 //
 // Hardware: Waveshare RP2350-ETH (CH9120 UART-to-Ethernet), 2x MCP23017, 1.9" ST7789 LCD,
-// buzzer, 3 buttons, 18650 battery. The tester's DRC16-70S mates with the RelayBox DRC16-70P:
+// buzzer, 3 buttons, Li-ion battery. The tester's DRC16-70S mates with the RelayBox DRC16-70P:
 // all 32 COM pins are tied to GND in the tester, and the 32 NO pins are read by the MCP23017
 // inputs (pull-ups on). A closed relay pulls its NO pin LOW.
 //
@@ -79,12 +79,28 @@ static void beepAlarm()
 }
 
 // ---------------------------------------------------------------- battery
+// The ADC's reference is the 3.3 V rail. On the carrier PCB it comes from the module's LDO, fed from the
+// battery through a diode, so it drops below 3.3 V when the battery is under ~3.7 V. Measuring the 2.048 V
+// reference on GP28 gives the real rail voltage; without it a falling battery would read as rising.
+static float adcSupplyVolts()
+{
+#if HAS_VREF
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++)
+    sum += analogRead(PIN_VREF_ADC);
+  float raw = sum / 16.0f;
+  if (raw > 2000.0f && raw < 3500.0f) // plausible: rail between 2.4 and 4.2 V
+    return VREF_VOLTS * 4095.0f / raw;
+#endif
+  return 3.3f;
+}
 static float batteryVolts()
 {
+  float vdd = adcSupplyVolts();
   uint32_t sum = 0;
   for (int i = 0; i < 16; i++)
     sum += analogRead(PIN_BAT_ADC);
-  return (sum / 16.0f) * 3.3f / 4095.0f * 2.0f; // 100k/100k divider
+  return (sum / 16.0f) * vdd / 4095.0f * 2.0f; // 100k/100k divider
 }
 static int batteryPercent(float v)
 {

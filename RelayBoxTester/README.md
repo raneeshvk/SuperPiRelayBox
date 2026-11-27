@@ -22,8 +22,8 @@ show on a 1.9" LCD, with a buzzer for pass/fail.
 
 ## How the test works
 
-All 32 COM pins are tied to the tester's GND. Each NO pin goes through a 1 kΩ resistor to an MCP23017
-input with its pull-up on. A closed relay pulls its NO pin LOW. Two MCP23017s give 32 inputs, one per
+All 32 COM pins are tied to the tester's GND. Each NO pin goes to an MCP23017 input with its pull-up on
+(through a 1 kΩ resistor in the hand-wired build; directly on the carrier PCB). A closed relay pulls its NO pin LOW. Two MCP23017s give 32 inputs, one per
 circuit, so the tester checks all 64 pins (32 circuits).
 
 1. **Save:** reads every relay's current state from the RelayBox (`XX2`) so it can put them back afterwards.
@@ -49,8 +49,8 @@ between two COM pins, can't be detected. Full COM checking would need 64 inputs 
 
 ## Hardware (hand-wired, no PCB)
 
-There is also a carrier PCB with the same circuit: only the RP2350-ETH plugs in, and the MCP23017s and
-the IP5306 charger are built from parts on the board. See [pcb/README.md](pcb/README.md), and
+There is also a **two-layer** through-hole carrier PCB (Rev D, 124 x 102 mm), made by JLCPCB. The RP2350-ETH and the two MCP23017 boards plug into it and a TP4056 USB-C module charges a LiPo.
+It uses a different GPIO assignment for the buttons and the backlight (see its README). See [pcb/README.md](pcb/README.md), and
 [case/README.md](case/README.md) for its 3D-printed case. This section
 describes the hand-wired build from modules.
 
@@ -87,10 +87,10 @@ describes the hand-wired build from modules.
 | 19 | GP4 | I2C SDA → U2 and U3 SDA |
 | 18 | GP5 | I2C SCL → U2 and U3 SCL |
 | 16 | GP6 | LCD RST |
-| 15 | GP7 | LCD BL |
-| 14 | GP8 | SW2 UP → GND |
-| 13 | GP9 | SW3 NEXT → GND |
-| 12 | GP22 | SW4 START → GND |
+| 15 | GP7 | SW2 UP → GND |
+| 14 | GP8 | SW3 NEXT → GND |
+| 13 | GP9 | SW4 START → GND |
+| 12 | GP22 | LCD BL |
 | 10 | GP26/ADC0 | Battery sense (R1/R2 divider midpoint) |
 | 9 | GP27 | R3 → Q1 base (buzzer) |
 | 2 | VSYS | D1 cathode (5 V from SW1 through D1) |
@@ -133,6 +133,13 @@ pin *k* (NO side) and pin 17−*k* (MCP side).
 battery while USB is plugged in for programming, and stops either source back-feeding the other. The
 buzzer runs from +5V. R1/R2 halve the cell voltage for GP26, which drives the LCD battery gauge. At
 about 5 % the tester shows a low-battery warning.
+
+For this build, set `HAS_VREF` to 0 in `firmware/src/pins.h`. The firmware default is 1 for the
+carrier PCB, which measures its sagging 3.3 V rail against a 2.048 V reference on GP28. The boost
+here keeps the rail at a steady 3.3 V, and GP28 is not connected.
+
+`pins.h` also follows the carrier PCB for the buttons and the backlight: UP = GP7, NEXT = GP8,
+START = GP9, backlight = GP22. Wire this build the same way, or change `pins.h` to match your wiring.
 
 ## Firmware
 

@@ -1,126 +1,173 @@
-# RelayBox Tester carrier PCB (Rev A)
+# RelayBox Tester carrier PCB (Rev D)
 
-A 2-layer 140 × 118 mm carrier board for the tester. The Waveshare RP2350-ETH is the only plug-in module.
-Everything else is on the board: the two MCP23017 input expanders, the IP5306 charger/boost and the
-18650 holder. The firmware is the same as for the hand-wired build ([../firmware](../firmware)), with no pin changes.
+A **two-layer** 124 × 102 mm carrier board, made by JLCPCB: plated holes, solder mask, ground pour on
+both layers, **through-hole parts only**, and no jumpers or wire links. The active circuits are plug-in
+modules:
+
+- **Waveshare RP2350-ETH** on 2× 1×12 sockets, standing on end with its RJ45 over the top board edge.
+- **2× Waveshare MCP23017 IO Expansion Boards**, plugged in upside down. U2 is 0x27 and U3 is 0x26.
+- **TP4056 USB-C charger module** with battery protection, taped to the board at the top left with its
+  USB-C facing the left wall, wired to J3.
+- **1-cell 3.7 V LiPo**, taped into a pocket on the **case lid** (not on the board), over the modules.
+
+The relay NO lines go straight from the DRC16 wire holes to the MCP23017 inputs; the firmware turns on
+the inputs' internal pull-ups.
 
 ![top](images/pcb_top_3d.png)
 
-## Files
+## What changed from Rev C
 
-| File | What it is |
+| | Rev C | Rev D |
+|---|---|---|
+| Copper | single-sided, for CNC milling | **two layers, made by JLCPCB** |
+| Wire links / jumpers | 9 | **none** |
+| Board size | 140 × 118 mm | **124 × 102 mm** (23 % less area) |
+| LiPo | 34 × 52 mm bay on the board | in a pocket on the lid, over the modules |
+| Power switch | lever pointed into the board | **lever points out of the right edge** |
+| Buttons | stepped diagonally | **straight row**, 12 mm apart |
+| RP2350-ETH USB-C | blocked by parts | **empty FLASH zone** in front of it (lid off to flash) |
+| Charger USB-C | right wall | left wall |
+| LCD header J2 | horizontal | vertical beside U1, pin order DIN CLK GND CS DC RST BL VCC |
+| Resistors | 1/4 W vertical | **1/8 W** vertical (smaller column beside FLASH) |
+
+The GPIO assignment is **unchanged** from Rev C, so the firmware needs no edits.
+
+## State of the board
+
+| Check | Result |
 |---|---|
-| `RelayBoxTesterPCB.kicad_pro/.kicad_sch/.kicad_pcb` | KiCad 10 project: schematic (2 sheets) and routed board |
-| `inputs.kicad_sch` | Sheet 2: the two MCP23017s, the 1k input arrays and J1 |
-| `Tester.kicad_sym`, `Tester.pretty/` | Project symbols and footprints (RP2350-ETH socket, DRC16 wire pads) |
-| `generate_pcb_schematic.py` | Writes the schematic, the symbols and footprints, and the net classes |
-| `build_pcb.py`, `add_zones.py`, `run_pcb.sh` | Placement, GND zones, Freerouting autoroute, clean-up and DRC |
-| `fix_routes.py` | Hand-finishes the few connections Freerouting left on this routing |
-| `images/` | 3D renders and a copper/silkscreen SVG |
+| ERC | 0 errors, 0 warnings |
+| Schematic ↔ board parity | 0 issues |
+| DRC | **0 violations** (clearance, width, drill, annular ring, edge, silkscreen, mask) |
+| Unrouted connections | **0** |
 
-Check status: ERC has 0 errors. DRC has 0 errors, 0 unconnected items and 0 schematic-parity issues. Seven
-"starved thermal" warnings remain. Each of those pads is still connected: by a track, by its single
-thermal spoke, or through its plated hole to the bottom GND plane.
+## FLASH: reaching the RP2350-ETH's USB-C
 
-## Ordering
+The RP2350-ETH's own USB-C (used to flash firmware) faces into the board. The silkscreen box marked
+**FLASH — keep clear**, directly in front of it, is 13.5 × 23 mm with **no components in it at all**,
+so with the lid off an ordinary USB-C plug goes straight in. Tracks run under the zone on the bottom
+copper, which is fine.
 
-- **2 layers, 1.6 mm, 2 oz (70 µm) copper.** The charger tracks (VBUS, VBAT, inductor, VOUT, +5V) are
-  0.6 mm wide. At 2 oz they carry the IP5306's 2 A charge and 2.1 A boost current with little temperature
-  rise; at 1 oz they would run warm.
-- Minimums used: 0.2 mm clearance, 0.25 mm track, 0.6/0.3 mm vias (0.45 mm minimum). Any standard
-  process can make it.
-- Minimum drill is 0.3 mm. The IP5306 thermal vias were enlarged from the library's 0.2 mm, so the board
-  is within JLCPCB's standard 2-layer process. DRC therefore reports that U4 differs from its library
-  footprint; that warning is expected.
+## Ordering from JLCPCB
 
-### JLCPCB
+`jlcpcb/RelayBoxTesterPCB_gerbers.zip` (made by `./make_jlcpcb.sh`) is the upload. On jlcpcb.com choose:
 
-Run `./make_jlcpcb.sh` to regenerate everything in `jlcpcb/`.
-
-| File | Use |
+| Option | Value |
 |---|---|
-| `jlcpcb/RelayBoxTesterPCB_gerbers.zip` | Upload this for the PCB: Gerbers plus Excellon drill files (mm, plated and non-plated holes separate) |
-| `jlcpcb/bom_jlcpcb.csv`, `jlcpcb/cpl_jlcpcb.csv` | Only for JLCPCB SMT assembly: the 42 SMD parts. Through-hole parts are left for hand soldering. |
+| Layers | 2 |
+| Dimensions | 124 × 102 mm (read from the outline) |
+| Thickness | 1.6 mm |
+| Surface finish | HASL (with lead) or lead-free HASL |
+| Everything else | defaults |
 
-Order settings: 2 layers, 140 × 118 mm, 1.6 mm FR-4, **2 oz outer copper**, HASL or ENIG, any mask colour.
-The other defaults are fine.
-
-For SMT assembly, the BOM has no LCSC part numbers yet. Pick each part in JLCPCB's part matcher by
-value and footprint. Then check the placement preview: the rotations of J3, SW1, U4 and the diodes
-often need correcting, because JLCPCB's part models use different zero orientations from KiCad's.
+The design stays inside JLCPCB's standard process (0.3 mm tracks, 0.2 mm gaps, 0.7 / 0.35 mm vias, smallest
+hole 0.7 mm), so there is no extra charge. `jlcpcb/bom.csv` lists the parts; every one is through-hole and
+soldered by hand, so no assembly files are needed.
 
 ## Bill of materials
 
-All SMD parts are 0805 or larger, except the 0603 resistor arrays and the SOIC chips, so the board
-can be soldered by hand.
+| Ref | Qty | Part |
+|---|---|---|
+| U1 | 1 | Waveshare RP2350-ETH, on 2× 1×12 female headers (8.5 mm) |
+| U2, U3 | 2 | Waveshare MCP23017 IO Expansion Board, each on 2× 1×10 + 1× 1×6 female headers (8.5 mm) |
+| U4 | 1 | LM4040-2.0 (2.048 V shunt reference, TO-92), e.g. LM4040C20ILP |
+| — | 2 | 1×6 straight male headers, one per MCP23017 module (see Assembly) |
+| — | 1 | TP4056 USB-C charger module **with protection** (DW01 + 8205A, pads IN+ IN− B+ B− OUT+ OUT−) |
+| — | 1 | 1-cell 3.7 V LiPo pouch, up to 34 × 52 × 10 mm (e.g. 103450, 2000 mAh), taped into the lid |
+| J1 | — | 64 wire holes for the DRC16-70S cable |
+| J2 | 1 | 1×8 male header for the LCD cable |
+| J3 | 1 | 1×2 header for the TP4056 OUT+ / OUT− wires |
+| SW1 | 1 | Right-angle slide switch, C&K OS102011MA1Q (power) |
+| SW2–SW4 | 3 | 6 × 6 mm tactile switch, **13 mm tall** (UP, NEXT, START) |
+| D1 | 1 | 1N5817 Schottky |
+| D2 | 1 | 1N4148 |
+| Q1 | 1 | 2N3904 |
+| BZ1 | 1 | Active buzzer, **3–5 V**, 12 mm, 7.6 mm pin spacing |
+| R1, R2 | 2 | 100k, **1/8 W** axial (DIN0204), **mounted vertically** |
+| R3 | 1 | 1k, 1/8 W, vertical |
+| R4 | 1 | 10k, 1/8 W, vertical |
+| R5, R6, R7 | 3 | 4.7k, 1/8 W, vertical |
+| C1 | 1 | 100 nF ceramic disc, 2.5 mm pitch |
+| C2 | 1 | 47 µF 10 V electrolytic, 6.3 mm, 2.5 mm pitch |
+| — | 1 | Waveshare 1.9 inch LCD Module (ST7789V2, 170 × 320) with its 8-wire cable |
 
-| Ref | Qty | Value | Footprint |
-|---|---|---|---|
-| U1 | 1 | Waveshare RP2350-ETH, on 2× 1×12 female headers | RP2350-ETH_Socket |
-| U2 | 1 | MCP23017-E/SO, address 0x27 | SOIC-28W |
-| U3 | 1 | MCP23017-E/SO, address 0x26 | SOIC-28W |
-| U4 | 1 | IP5306 (charger + 5 V boost) | SOIC-8 with exposed pad |
-| L1 | 1 | 1 µH, Isat > 4.5 A | 7.3 × 7.3 mm |
-| RN1–RN8 | 8 | 4× 1k convex array | 4×0603 |
-| R1, R2 | 2 | 100k | 0805 |
-| R3 | 1 | 1k | 0805 |
-| R4, R7, R8, R11 | 4 | 10k | 0805 |
-| R5, R6 | 2 | 4.7k (I²C pull-ups) | 0805 |
-| R10, R12 | 2 | 2 Ω (IP5306 input/battery snubbers) | 0805 |
-| R13, R14 | 2 | 5.1k (USB-C CC pull-downs) | 0805 |
-| C1, C2, C3 | 3 | 100 nF | 0805 |
-| C10–C13 | 4 | 10 µF 10 V X5R | 0805 |
-| C14–C16 | 3 | 22 µF 10 V X5R | 0805 |
-| D1 | 1 | SS14 Schottky | SMA |
-| D2 | 1 | 1N4148W | SOD-123 |
-| D3 | 1 | Red LED (charging) | 0805 |
-| D4 | 1 | Green LED (battery) | 0805 |
-| Q1 | 1 | MMBT3904 | SOT-23 |
-| BZ1 | 1 | Active buzzer, 5 V, 12 mm | THT, 7.6 mm pitch |
-| BT1 | 1 | Keystone 1042 18650 holder + one protected 18650 cell | THT |
-| J1 | — | 64 wire holes for the DRC16-70S cable | 1.0 mm holes |
-| J2 | 1 | 1×8 pin header for the 1.9" LCD | 2.54 mm |
-| J3 | 1 | USB-C receptacle, HRO TYPE-C-31-M-12 (power only) | SMD + shell |
-| SW1 | 1 | Slide switch, C&K PCM12 (power) | SMD |
-| SW2–SW5 | 4 | 6 × 6 mm tactile switch, **13 mm tall** (UP, NEXT, START, PWR KEY) | THT |
-| H1–H4 | 4 | M3 mounting holes | — |
+All seven resistors stand on end: bend one lead back along the body so both leads are 2.54 mm apart.
+
+## How the power works
+
+```
+USB-C ─► TP4056 module ─► LiPo (B+/B−)
+              │ OUT+/OUT− (protected battery)
+              ▼
+             J3 ─► SW1 POWER ─► D1 1N5817 ─► VSYS ─► RP2350-ETH (ME6217 LDO → 3.3 V)
+                                          └─► buzzer
+```
+
+- Charging runs on the TP4056 module and its own LEDs show the state. The tester can stay on while it charges.
+- The RP2350-ETH makes 3.3 V from VSYS with its own LDO, so it runs from 4.2 V down to about 3.4 V.
+  Below roughly 3.7 V the 3.3 V rail starts to sag with the battery.
+- D1 keeps the RP2350-ETH's own USB port (used for flashing) from back-feeding 5 V into the LiPo.
+- That sagging rail is also the ADC's reference, so without a correction a falling battery would read as
+  rising. U4 (2.048 V on GP28/ADC2) lets the firmware measure the real rail (`HAS_VREF` in
+  `firmware/src/pins.h`) and correct the reading.
+- The 3.3 V rail powers both MCP23017 modules and the LCD.
+
+## Pin assignment
+
+The GPIO numbers changed in Rev C (and stay the same in Rev D) so that every signal leaves the module on the row facing into
+the board, so the signals fan out without crossings. `firmware/src/pins.h` matches.
+
+| GPIO | Use | | GPIO | Use |
+|---|---|---|---|---|
+| GP0 | LCD DC | | GP7 | **button UP** |
+| GP1 | LCD CS | | GP8 | **button NEXT** |
+| GP2 | LCD SCK | | GP9 | **button START** |
+| GP3 | LCD MOSI | | GP22 | **LCD backlight** |
+| GP4 | I²C SDA | | GP26 | battery sense |
+| GP5 | I²C SCL | | GP27 | buzzer |
+| GP6 | LCD RST | | GP28 | 2.048 V reference |
 
 ## Assembly
 
-1. Solder the IP5306 first. Its exposed pad is the GND and heat path, and the footprint has thermal vias,
-   so it can be soldered from the bottom: tin the pad through the vias with a hot iron, or use hot air.
-2. Fit the other SMD parts, then the USB-C socket. Solder its shell tabs well: they hold the socket when a
-   cable is pulled.
-3. Fit the tall parts: the tactile switches, the buzzer, the 18650 holder and the two 1×12 female headers
-   for the RP2350-ETH. The module's RJ45 overhangs the right board edge by 1 mm, so it sits flush with the
-   case's side wall.
-4. Before fitting the module and the cell, power the board from USB-C and switch it on. +5V should read
-   about 5 V and VSYS about 4.7 V (after D1), and +3V3 should read 0 V (it comes from the module). Then fit the module and the cell.
-5. Wire the LCD to J2 with the 8-wire cable that comes with the Waveshare module. The J2 pin order matches
-   the cable, and the LCD sits in the lid window.
+1. Solder the low parts first: the seven vertical resistors, D1, D2, C1, Q1, U4, then C2, the buzzer and SW1.
+   SW1's lever points out of the right board edge.
+2. Solder the sockets: 2× 1×12 for the RP2350-ETH, and for each MCP23017 module 2× 1×10 plus 1× 1×6. The
+   outlines are on the silkscreen (PB, PA, I2C).
+3. On each **MCP23017 module**:
+   - Solder a 1×6 straight male header into the six I²C pads (VCC, GND, SDA, SCL, INTA, INTB; square
+     pad = VCC), on the same side as the module's existing IO pins.
+   - Set the address: U2 (left) leaves A0, A1 and A2 open (0x27); on U3 (right) bridge A0 (0x26).
+   - Plug it in **upside down** — components and PH2.0 socket facing the carrier, pins into the sockets,
+     the PB header into the strip marked PB.
+4. Solder J2 (LCD, vertical, beside U1: plug the LCD cable per the DIN…VCC labels next to it) and the
+   three 13 mm buttons.
+5. Wire the **TP4056 module**: tape it in its outlined bay at the top left with the USB-C facing the left
+   edge. Run two wires from OUT+/OUT− across to J3 beside the power switch (square pad is +), about
+   110 mm. The LiPo goes in the lid's pocket; its leads go to B+/B− with about 80 mm of slack so the
+   lid can be lifted (or fit a JST-PH pigtail).
+6. Before plugging the modules in, switch on and check: VSYS (U1 pin 2) ≈ battery − 0.3 V, and the 3.3 V
+   pin at 0 V. Then fit the modules.
 
 ### J1: the DRC16-70S cable
 
-The DRC16-70S connector is screwed to the RelayBox before a test, so it is on a flying lead and is not
-fixed to the case. Solder the 64 wires straight into J1's holes. Each hole is labelled with the DRC16 pin
-number it takes. The holes are grouped by relay, in the order R9–R16, R1–R8, R25–R32, R17–R24 (the same
-order as the 1k arrays above them). Each group has a top row of NO pins and a bottom row of COM pins. The
-six unused DRC16 pins (7, 8, 21, 22, 35, 36) have their own holes at the right end, marked n/c, so every
-wire has a home.
+The DRC16-70S is screwed to the RelayBox before a test, so it stays on a flying lead and is not fixed to
+the case. Solder the 64 wires straight into J1's holes; each hole is labelled with the DRC16 pin it takes.
 
-Use about 0.5 m of 70-way flat cable, or 64 wires of 26–28 AWG in a braided sleeve. Pass the cable through
-the strain-relief slot in the case bottom wall before you solder it. Then check each circuit with a meter
-from the DRC16 pin to the pad on the matching array, as in the wiring table in [../README.md](../README.md).
+- **Grouping**: by relay, in the order R16–R9, R8–R1, R32–R25, R24–R17 — each group sits under the module
+  header that reads it. NO pins are in the top row, COM pins in the bottom row.
+- **Unused**: DRC16 pins 7, 8, 21, 22, 35 and 36 have holes at the right end, marked n/c.
+- **Cable**: about 0.5 m of 70-way flat cable, or 64 wires of 26–28 AWG in a sleeve. Pass it through the
+  case's cable slot before soldering.
+- **Check**: meter each circuit against the wiring table in [../README.md](../README.md).
 
 ## Regenerating the board
 
 ```
-./run_pcb.sh /path/to/freerouting-2.1.0.jar    # schematic, ERC, placement, zones, autoroute, DRC
-python3 fix_routes.py RelayBoxTesterPCB.kicad_pcb
-kicad-cli pcb drc --refill-zones --save-board RelayBoxTesterPCB.kicad_pcb
+./run_pcb.sh /path/to/freerouting-2.1.0.jar      # schematic, ERC, place, route, GND pour, DRC
+./make_jlcpcb.sh                                 # Gerbers, drill files, BOM
 ```
 
-`run_pcb.sh` needs KiCad 10 (Flatpak) and Freerouting 2.1 on Java 21 (pass the jar's path as the argument).
-Freerouting gives a different result on every run. `fix_routes.py` matches only the routing in this
-repository: after a fresh autoroute it stops without changing anything, and the few remaining connections
-must be finished by hand in KiCad. Edits made by hand in KiCad are lost when the scripts run again.
+`run_pcb.sh` needs KiCad 10 (Flatpak) and Freerouting 2.1 on Java 21. `add_zones.py` adds the edge
+keep-outs before routing and the GND pour on both layers after it; `dsn_margin.py` adds a 10 µm clearance
+margin so Freerouting's rounding never trips KiCad's DRC. Freerouting gives a different result every run,
+so the tracks will differ after a rebuild. Edits made by hand in KiCad are lost when the scripts run again.

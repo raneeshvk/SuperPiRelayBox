@@ -5,7 +5,7 @@
   build_pcb.py import <board.kicad_pcb> <board.ses>                  import the Freerouting session
   build_pcb.py clean  <board.kicad_pcb>                              one pass of dangling-track removal
 
-Board: 140 x 118 mm, 2 layers. Coordinates below are board mm, origin top-left.
+Board: 124 x 102 mm, 2 layers, made by JLCPCB. Coordinates below are board mm, origin top-left.
 """
 import os
 import sys
@@ -17,12 +17,12 @@ STD = "/app/extensions/Library/footprints"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MM = pcbnew.FromMM
 OX, OY = 40.0, 40.0
-BW, BH = 140.0, 118.0
-HOLES = ((4.0, 4.0), (BW - 4.0, 4.0), (4.0, BH - 4.0), (BW - 4.0, BH - 4.0))
+BW, BH = 124.0, 102.0
+HOLES = ((4.0, 4.0), (121.3, 4.0), (4.0, 70.0), (121.3, BH - 4.0))   # bottom-left one sits above J1
 
 
 def gk_no_first():
-    return 14   # DRC16 pin of R9 NO: the first (square) hole of J1, see generate_pcb_schematic.py
+    return 24   # DRC16 pin of R16 NO: the first (square) hole of J1, see generate_pcb_schematic.py
 
 
 def P(x, y):
@@ -79,8 +79,8 @@ def cmd_place(net_xml, pcb_path, dsn_path):
         f.write("(kicad_pcb (version 20240108) (generator pcbnew) (general (thickness 1.6)))\n")
     board = pcbnew.LoadBoard(pcb_path)
     tb = board.GetTitleBlock()
-    tb.SetTitle("RelayBox Tester PCB"); tb.SetRevision("A"); tb.SetDate("2026-11-26")
-    tb.SetCompany("SuperPi Relay Box"); tb.SetComment(0, "RP2350-ETH plug-in, MCP23017 x2, IP5306 charger")
+    tb.SetTitle("RelayBox Tester PCB"); tb.SetRevision("D"); tb.SetDate("2026-11-27")
+    tb.SetCompany("SuperPi Relay Box"); tb.SetComment(0, "2 layers (JLCPCB), through-hole: RP2350-ETH, 2x MCP23017 modules, TP4056 off-board")
 
     pad_net, netinfo = {}, {}
     for net in root.iter("net"):
@@ -112,85 +112,88 @@ def cmd_place(net_xml, pcb_path, dsn_path):
         fps[ref] = fp
 
     # ---- placement -------------------------------------------------------------------
-    put(fps, "BT1", 46.0, 20.0)                                  # 18650 holder, top-left
-    put(fps, "U1", 141.0 - 44.94, 29.64, 90, anchor="1")         # RP2350-ETH: RJ45 overhangs the right edge by 1 mm
-    # left edge: USB-C (charge) and power switch facing out
-    put(fps, "J3", 4.0, 44.0, 270)
-    put(fps, "SW1", 3.6, 58.0, 270)
-    # IP5306 cluster
-    put(fps, "U4", 22.0, 44.0, 0)
-    # IP5306 thermal vias: the library's 0.2 mm drills are below JLCPCB's standard 0.3 mm minimum
-    for pad in fps["U4"].Pads():
-        if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH and pad.GetDrillSize().x < pcbnew.FromMM(0.3):
-            pad.SetDrillSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.3), pcbnew.FromMM(0.3)))
-            pad.SetSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.6), pcbnew.FromMM(0.6)))
-    put(fps, "L1", 32.0, 44.0, 90)
-    for ref, x, y in (("R13", 11.5, 37.0), ("R14", 11.5, 51.0),
-                      ("C10", 15.0, 37.0), ("R10", 18.0, 37.0), ("C11", 21.0, 37.0),
-                      ("C12", 26.0, 37.0), ("R12", 29.0, 37.0), ("C13", 32.0, 37.0),
-                      ("C14", 26.0, 51.5), ("C15", 29.0, 51.5), ("C16", 32.0, 51.5),
-                      ("R11", 15.0, 51.5), ("R1", 38.0, 37.0), ("R2", 41.0, 37.0), ("C1", 44.0, 37.0)):
-        put(fps, ref, x, y, 90)
-    put(fps, "D3", 9.0, 64.5, 0)
-    put(fps, "D4", 14.0, 64.5, 0)
-    put(fps, "SW5", 19.0, 60.0, 0)                               # PWR KEY (tall, through the lid)
-    put(fps, "D1", 38.0, 51.5, 90)
-    # buzzer + driver, I2C pull-ups
-    put(fps, "BZ1", 52.0, 40.0, 0)
-    for ref, x, y, r in (("Q1", 67.0, 36.0, 0), ("D2", 67.0, 41.0, 0), ("R3", 71.0, 36.0, 90), ("R4", 74.0, 36.0, 90),
-                         ("R5", 80.0, 36.0, 90), ("R6", 83.0, 36.0, 90)):
-        put(fps, ref, x, y, r)
-    # UI: three tall buttons under the lid, LCD header
-    put(fps, "SW2", 100.0, 40.0, 0)
-    put(fps, "SW3", 113.0, 40.0, 0)
-    put(fps, "SW4", 126.0, 40.0, 0)
-    put(fps, "J2", 100.0, 54.0, 90, anchor="1")
-    # inputs: MCP23017s upright (GPB0-7 = pins 1-8 on the left, GPA0-7 = pins 21-28 on the right),
-    # each 4x1k array beside the pins it feeds, a 15 mm wiring channel above J1
-    # array columns 25.4 mm apart, matching the J1 hole groups below them
-    AX = (30.0, 55.4, 80.8, 106.2)
-    put(fps, "U2", (AX[0] + AX[1]) / 2, 79.0, 0)
-    put(fps, "U3", (AX[2] + AX[3]) / 2, 79.0, 0)
-    put(fps, "RN3", AX[0], 74.0, 90); put(fps, "RN4", AX[0], 81.0, 90)    # R9-R16  -> U2 GPB
-    put(fps, "RN1", AX[1], 74.0, 90); put(fps, "RN2", AX[1], 81.0, 90)    # R1-R8   -> U2 GPA
-    put(fps, "RN7", AX[2], 74.0, 90); put(fps, "RN8", AX[2], 81.0, 90)    # R25-R32 -> U3 GPB
-    put(fps, "RN5", AX[3], 74.0, 90); put(fps, "RN6", AX[3], 81.0, 90)    # R17-R24 -> U3 GPA
-    put(fps, "C2", (AX[0] + AX[1]) / 2, 68.0, 0)
-    put(fps, "C3", (AX[2] + AX[3]) / 2, 68.0, 0)
-    put(fps, "R7", (AX[0] + AX[1]) / 2 + 6.5, 91.0, 0)
-    put(fps, "R8", (AX[2] + AX[3]) / 2 + 6.5, 91.0, 0)
+    # Two copper layers. U1 stands on its end with the GP0-GP9 row (pins 13-24) facing west into the
+    # board and the supply row (pins 1-12) facing east into the parts block; the RJ45 overhangs the top
+    # edge. (This layout began as a single-sided design, which is why the signals fan out so tidily.)
+    #
+    # Rev D moved the LiPo off the board (it now hangs under the lid over the modules), which let the
+    # modules and J1 come up by 16 mm, and opened FLASH: an empty zone in front of U1's USB-C, so with
+    # the lid off a USB-C plug goes straight in. No part of any height goes inside FLASH.
+    put(fps, "U1", 114.0, 43.6, 180, anchor="1")    # pin 1 (east, supply); west row at x 96.22
+    # buttons: a straight row 12 mm apart, so they look right under the lid. Their driving pins GP7-GP9
+    # are on lanes 2.54 mm apart, so each track takes one short jog in the empty top band.
+    put(fps, "SW2", 60.0, 18.20, 180)        # UP    <- GP7 (pin 15)
+    put(fps, "SW3", 72.0, 18.20, 180)        # NEXT  <- GP8 (pin 14)
+    put(fps, "SW4", 84.0, 18.20, 180)        # START <- GP9 (pin 13)
+    # LCD header, vertical, right beside U1's west row: pins 1-5 are level with U1 pins 20-24, so DIN, CLK,
+    # GND, CS and DC are straight 4 mm tracks. RST, BL, VCC (pins 6-8) come up from below.
+    put(fps, "J2", 92.0, 33.44, 0, anchor="1")
+    put(fps, "BZ1", 34.0, 26.0, 0)                  # buzzer, under the lid's sound holes
+    put(fps, "J3", 121.5, 78.5, 0)                  # wires from the TP4056 OUT+/OUT-, below SW1
+    # right-hand parts block, fed by U1's supply row. The FLASH zone in front of U1's USB-C (x 98.5..112,
+    # y 46.5..69.5) holds NO parts at all, so a USB-C plug has open space in front of the socket. The
+    # small parts stand in a column east of it and the rest sit in a row below it.
+    put(fps, "R7", 113.6, 48.0, 0)           # 4k7 to the LM4040
+    put(fps, "R1", 113.6, 51.5, 0)           # battery divider, high side
+    put(fps, "R2", 113.6, 55.0, 0)           # battery divider, low side
+    put(fps, "R3", 113.6, 58.5, 0)           # buzzer base resistor
+    put(fps, "R4", 113.6, 62.0, 0)
+    put(fps, "C1", 114.0, 65.8, 0)
+    # below FLASH, and east of x 100: west of that is the fan-out from U3's PA column to the R24-R17 group
+    put(fps, "U4", 101.5, 72.5, 0)           # LM4040-2.0
+    put(fps, "Q1", 109.0, 72.5, 0)
+    put(fps, "C2", 119.3, 71.5, 0)           # 47 uF on VSYS
+    put(fps, "D1", 101.5, 77.0, 0)           # 1N5817: VBAT_SW -> VSYS
+    put(fps, "D2", 109.0, 81.0, 0)           # 1N4148
+    put(fps, "SW1", 121.0, 56.0, 90)         # POWER; rot 90 points the lever east, out of the right wall
+    # I2C pull-ups, in the gap between the two modules
+    put(fps, "R5", 48.0, 50.0, 0)
+    put(fps, "R6", 54.0, 50.0, 0)
+    # inputs: MCP23017 modules upside down, rotated so the PB header faces the left J1 group and the PA
+    # header the right one (U2: R9-R16 | R1-R8, U3: R25-R32 | R17-R24); J1 groups are 25.4 mm apart
+    AX = (14.39, 39.79, 65.19, 90.59)
+    put(fps, "U2", (AX[0] + AX[1]) / 2, 55.0, 90)
+    put(fps, "U3", (AX[2] + AX[3]) / 2, 55.0, 90)
     # J1 wire holes along the bottom edge (cable exits the bottom wall); group g is centred under AX[g]
-    put(fps, "J1", AX[0] - 8.89, 104.0, 0, anchor=str(gk_no_first()))
+    put(fps, "J1", AX[0] - 8.89, 88.0, 0, anchor=str(gk_no_first()))
     for i, (hx, hy) in enumerate(HOLES):
         put(fps, f"H{i + 1}", hx, hy)
         fps[f"H{i + 1}"].Reference().SetVisible(False)
 
     # small parts: reference designators off the silkscreen (they stay in the BOM / position files)
     for ref, fp in fps.items():
-        if ref[:2] in ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "C1", "C2", "C3", "RN", "D1", "D2", "D3", "D4", "Q1") \
-                or ref.startswith(("R", "C")) and ref[1:].isdigit():
+        if ref.startswith(("R", "C", "D", "Q", "U4")) and ref[1:].isdigit():
             fp.Reference().SetVisible(False)
-    # these are named by the silkscreen texts below ("U2 0x27", "U3 0x26", "POWER")
-    for ref in ("U2", "U3", "SW1"):
+    # these are named by the silkscreen texts below ("U2 0x27", "U3 0x26", "POWER", "TP4056 OUT")
+    for ref in ("U1", "U2", "U3", "SW1", "BZ1", "J2"):
         fps[ref].Reference().SetVisible(False)
 
     # ---- outline and silkscreen -----------------------------------------------------------
     for a, b in (((0, 0), (BW, 0)), ((BW, 0), (BW, BH)), ((BW, BH), (0, BH)), ((0, BH), (0, 0))):
         segment(board, pcbnew.Edge_Cuts, a, b, 0.1)
-    for s_, x, y in (("UP", 103.25, 49.0), ("NEXT", 116.25, 49.0), ("START", 129.25, 49.0),
-                     ("USB-C CHARGE", 12.0, 33.5), ("POWER", 9.0, 58.0), ("CHG", 9.0, 67.0), ("BAT", 14.0, 67.0),
-                     ("PWR KEY", 22.25, 68.0), ("LCD", 108.9, 57.0), ("U2 0x27", 42.0, 66.0), ("U3 0x26", 96.0, 66.0),
-                     ("RelayBox Tester Rev A", 70.0, 63.0)):
+    for s_, x, y in (("UP", 56.75, 24.5), ("NEXT", 68.75, 24.5), ("START", 80.75, 24.5),
+                     ("POWER", 120.0, 45.0), ("LCD", 92.0, 30.5), ("BUZZER", 34.0, 17.5),
+                     ("U2 0x27", 20.0, 33.0), ("U3 0x26", 84.0, 33.0),
+                     ("RelayBox Tester Rev D", 55.0, 42.0),
+                     ("TP4056 USB-C module", 15.3, 15.5), ("foam tape, USB-C to the left", 15.3, 18.5),
+                     ("LiPo 3.7 V: taped under the lid", 55.0, 74.0),
+                     ("DRC16-70S cable (hole labels = DRC16 pin numbers)", 55.0, 77.5)):
         text(board, s_, x, y, 1.0)
-    text(board, "DRC16-70S cable (hole labels = DRC16 pin numbers)", 70.0, 116.3, 1.0)
+    text(board, "FLASH", 105.25, 56.5, 1.2)
+    text(board, "keep clear", 105.25, 59.0, 1.0)
+    for i, s_ in enumerate(("DIN", "CLK", "GND", "CS", "DC", "RST", "BL", "VCC")):   # J2 pin labels
+        text(board, s_, 94.2, 33.44 + 2.54 * i, 0.8, 90)
+    # bay outline for the taped-on charger module, and the keep-low corridor in front of U1's USB-C
+    for x0, y0, x1, y1 in ((2.0, 8.5, 28.6, 25.8), (98.5, 46.5, 112.0, 69.5)):
+        for a_, b_ in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+            segment(board, pcbnew.F_SilkS, a_, b_, 0.15)
 
     pcbnew.SaveBoard(pcb_path, board)
     print("placed", len(fps), "footprints;", len(netinfo), "nets")
 
 
 def cmd_dsn(pcb_path, dsn_path):
-    """Export the Specctra DSN after add_zones.py: the GND zones go out as planes, so the autorouter
-    connects GND pads to the plane with vias instead of routing GND tracks."""
+    """Export the Specctra DSN (after add_zones.py keepouts, so the edge strips go out as keep-outs)."""
     board = pcbnew.LoadBoard(pcb_path)
     print("DSN:", pcbnew.ExportSpecctraDSN(board, dsn_path))
 
@@ -210,8 +213,8 @@ def cmd_clean(pcb_path):
     board = pcbnew.LoadBoard(pcb_path)
     board.BuildConnectivity()
     conn = board.GetConnectivity()
-    # zones are not filled yet at this point, so tracks ending on a plane would look dangling: skip zone nets
-    zone_nets = {"GND"}
+    # GND is routed as ordinary tracks (the pour is added after routing), so every net is checked
+    zone_nets = set()
     dead = [t for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname() not in zone_nets
             and conn.TestTrackEndpointDangling(t, False)]
     for t in dead:

@@ -5,17 +5,17 @@
       "Application": "Pcbnew",
       "Version": "10.0.8"
     },
-    "CreationDate": "2026-11-27T01:08:32-06:00"
+    "CreationDate": "2026-11-27T13:06:34-06:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
       "Name": "RelayBoxTesterPCB",
       "GUID": "52656c61-7942-46f7-9854-657374657250",
-      "Revision": "A"
+      "Revision": "D"
     },
     "Size": {
-      "X": 140.1,
-      "Y": 118.1
+      "X": 124.1,
+      "Y": 102.1
     },
     "LayerNumber": 2,
     "BoardThickness": 1.6,
@@ -27,9 +27,9 @@
       "PadToPad": 0.2,
       "PadToTrack": 0.2,
       "TrackToTrack": 0.2,
-      "MinLineWidth": 0.25,
-      "TrackToRegion": 0.3,
-      "RegionToRegion": 0.3
+      "MinLineWidth": 0.3,
+      "TrackToRegion": 0.25,
+      "RegionToRegion": 0.25
     }
   ],
   "FilesAttributes": [
@@ -41,16 +41,6 @@
     {
       "Path": "RelayBoxTesterPCB-B_Cu.gbl",
       "FileFunction": "Copper,L2,Bot",
-      "FilePolarity": "Positive"
-    },
-    {
-      "Path": "RelayBoxTesterPCB-F_Paste.gtp",
-      "FileFunction": "SolderPaste,Top",
-      "FilePolarity": "Positive"
-    },
-    {
-      "Path": "RelayBoxTesterPCB-B_Paste.gbp",
-      "FileFunction": "SolderPaste,Bot",
       "FilePolarity": "Positive"
     },
     {
