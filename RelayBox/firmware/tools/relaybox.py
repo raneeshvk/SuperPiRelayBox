@@ -17,8 +17,10 @@ import argparse
 import hashlib
 import ipaddress
 import re
+import select
 import socket
 import struct
+import subprocess
 import sys
 import time
 
@@ -42,48 +44,94 @@ def expand(targets):
     return out
 
 
-def udp_socket():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    s.bind(("", 0))
-    return s
+def local_ipv4():
+    """This PC's IPv4 addresses (one per network interface), without extra packages."""
+    ips = set()
+    for cmd, pat in ((["ip", "-4", "-o", "addr"], r"inet (\d+\.\d+\.\d+\.\d+)"),
+                     (["ifconfig"], r"inet (?:addr:)?(\d+\.\d+\.\d+\.\d+)")):
+        try:
+            ips |= set(re.findall(pat, subprocess.run(cmd, capture_output=True, text=True).stdout))
+        except OSError:
+            pass
+    try:
+        ips |= set(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    return sorted(ip for ip in ips if not ip.startswith("127."))
+
+
+class Udp:
+    """Unicast goes out the normal route. Broadcast goes out of EVERY network interface: on a PC with two
+    connections (office LAN + relay-box network) the OS would otherwise send it out of the default one
+    only. Replies are read from all sockets."""
+
+    def __init__(self, port):
+        self.port = port
+        self.rx = self._sock("", 0)
+        self.tx = []
+        for ip in local_ipv4():
+            try:
+                self.tx.append(self._sock(ip, self.rx.getsockname()[1]))
+            except OSError:
+                pass
+
+    @staticmethod
+    def _sock(ip, p):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.bind((ip, p))
+        return s
+
+    def send(self, text, host):
+        self.rx.sendto(text.encode(), (host, self.port))
+
+    def broadcast(self, text):
+        for s in self.tx or [self.rx]:
+            try:
+                s.sendto(text.encode(), ("255.255.255.255", self.port))
+            except OSError:
+                pass  # an interface that is down
+
+    def replies(self, timeout):
+        """Yield (ip, text) until timeout."""
+        deadline = time.time() + timeout
+        socks = [self.rx] + self.tx
+        while True:
+            left = deadline - time.time()
+            if left <= 0:
+                return
+            ready, _, _ = select.select(socks, [], [], left)
+            for s in ready:
+                try:
+                    data, (ip, _) = s.recvfrom(1500)
+                except OSError:
+                    continue
+                yield ip, data.decode(errors="replace").strip()
 
 
 def exchange(hosts, text, port, timeout=2.0, by_mac=None):
     """Send text to each host (or broadcast it to one MAC) and collect one reply per box."""
-    s = udp_socket()
+    u = Udp(port)
     if by_mac:
-        s.sendto(("%s to=%s" % (text, by_mac)).encode(), ("255.255.255.255", port))
-        expected = 1
+        u.broadcast("%s to=%s" % (text, by_mac))
     else:
         for h in hosts:
-            s.sendto(text.encode(), (h, port))
-        expected = len(hosts)
+            u.send(text, h)
+    expected = 1 if by_mac else len(hosts)
     replies = {}
-    deadline = time.time() + timeout
-    while len(replies) < expected and time.time() < deadline:
-        s.settimeout(max(0.05, deadline - time.time()))
-        try:
-            data, (ip, _) = s.recvfrom(1500)
-        except socket.timeout:
+    for ip, line in u.replies(timeout):
+        replies.setdefault(by_mac or ip, line)
+        if len(replies) >= expected:
             break
-        key = by_mac or ip
-        replies.setdefault(key, data.decode(errors="replace").strip())
     return replies
 
 
 def find(port, timeout=2.0):
-    s = udp_socket()
-    s.sendto(b"FIND", ("255.255.255.255", port))
+    u = Udp(port)
+    u.broadcast("FIND")
     seen = []
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        s.settimeout(max(0.05, deadline - time.time()))
-        try:
-            data, _ = s.recvfrom(1500)
-        except socket.timeout:
-            break
-        line = data.decode(errors="replace").strip()
+    for _, line in u.replies(timeout):
         if line.startswith("RelayBox") and line not in seen:
             seen.append(line)
             print(line)
@@ -91,6 +139,10 @@ def find(port, timeout=2.0):
         print("No boxes answered (firmware 2.x, same network segment, UDP %d allowed?)" % port, file=sys.stderr)
         return 1
     return 0
+
+
+NO_REPLY_HINT = ("  Check that this PC has an address in the box's subnet on the network port the box is\n"
+                 "  plugged into, e.g. 192.168.0.1/24 (not /32): `relaybox.py find` shows each box's IP and mask.")
 
 
 def version_of(info_line):
@@ -133,7 +185,7 @@ def flash(hosts, port, path):
         try:
             r = push(h, port, data, md5)
         except OSError as e:
-            r = "ERR %s" % e
+            r = "ERR %s (is this PC on the box's subnet? see `relaybox.py find`)" % e
         print("%-15s %s" % (h, r))
         (staged if r == "OK" else failed).append(h)
     if staged:
@@ -191,6 +243,7 @@ def main():
     missing = [h for h in hosts if h not in replies]
     if missing:
         print("No reply from: " + ", ".join(missing), file=sys.stderr)
+        print(NO_REPLY_HINT, file=sys.stderr)
         return 1
     return 0 if all(not r.startswith("ERR") for r in replies.values()) else 1
 
