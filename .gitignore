@@ -2,3 +2,7 @@
 .DS_Store
 # Python bytecode from the generator scripts
 __pycache__/
+RelayBoxTester/pcb/_build/
+*.kicad_prl
+fp-info-cache
+*-backups/

@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "SuperPi")(type "KiCad")(uri "${KIPRJMOD}/Tester.kicad_sym")(options "")(descr "RelayBox Tester PCB symbols"))
+)

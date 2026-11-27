@@ -49,6 +49,10 @@ between two COM pins, can't be detected. Full COM checking would need 64 inputs 
 
 ## Hardware (hand-wired, no PCB)
 
+There is also a carrier PCB with the same circuit: only the RP2350-ETH plugs in, and the MCP23017s and
+the IP5306 charger are built from parts on the board. See [pcb/README.md](pcb/README.md). This section
+describes the hand-wired build from modules.
+
 ### Bill of materials
 
 | Ref | Part | Notes |
