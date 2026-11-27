@@ -1,0 +1,30 @@
+{
+  "board": {},
+  "boards": [],
+  "cvpcb": {
+    "equivalence_files": []
+  },
+  "libraries": {
+    "pinned_footprint_libs": [],
+    "pinned_symbol_libs": []
+  },
+  "meta": {
+    "filename": "SuperPiRelayBox.kicad_pro",
+    "version": 1
+  },
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "sheets": [
+    [
+      "f223594c-e260-596b-b702-6fca0e6b9ec9",
+      "Root"
+    ],
+    [
+      "7b4b6a04-0557-5de9-b590-160577205bc3",
+      "Relay Outputs"
+    ]
+  ],
+  "text_variables": {}
+}
