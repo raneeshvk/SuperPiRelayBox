@@ -25,12 +25,7 @@
 
 #define PIN_BAT_ADC 26  // ADC0: battery voltage through 100k/100k divider
 #define PIN_BUZZER 27   // active buzzer via NPN, HIGH = on
-#define PIN_VREF_ADC 28 // ADC2: LM4040 2.048 V reference (carrier PCB Rev C)
-
-// 1 = carrier PCB Rev C: the 3.3 V ADC reference is measured against the 2.048 V reference on GP28,
-//     because it sags with the battery (LiPo -> diode -> the module's LDO).
-// 0 = hand-wired build (5 V boost, steady 3.3 V, GP28 unconnected): assume 3.3 V.
-#define HAS_VREF 1
+#define PIN_VREF_ADC 28 // ADC2: LM4040 2.048 V reference on the carrier PCB
 #define VREF_VOLTS 2.048f
 
 // on-board CH9120 UART-to-Ethernet (UART1)

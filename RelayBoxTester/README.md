@@ -12,18 +12,18 @@ show on a 1.9" LCD, with a buzzer for pass/fail.
  │               │                     │ 2x MCP23017 (32 inputs)    │
  │ J2 DRC16-70P  │◄═══ mates with ════►│ J1 DRC16-70S               │
  │ R1..R32       │  64 pins: COM + NO  │ COM pins → GND             │
- │ COM/NO        │                     │ NO pins  → 1k → MCP input  │
+ │ COM/NO        │                     │ NO pins  → MCP input       │
  └───────────────┘                     └────────────────────────────┘
 ```
 
-- `hardware/`: KiCad schematic (2 sheets) and [RelayBoxTester_Schematic.pdf](hardware/RelayBoxTester_Schematic.pdf).
-  `generate_tester.py` regenerates it.
+- `pcb/`: the carrier PCB (two-layer, made by JLCPCB): schematic, board, Gerbers. See [pcb/README.md](pcb/README.md).
+- `case/`: the 3D-printed case. See [case/README.md](case/README.md).
 - `firmware/`: PlatformIO project for the RP2350-ETH (Arduino, earlephilhower core).
 
 ## How the test works
 
-All 32 COM pins are tied to the tester's GND. Each NO pin goes to an MCP23017 input with its pull-up on
-(through a 1 kΩ resistor in the hand-wired build; directly on the carrier PCB). A closed relay pulls its NO pin LOW. Two MCP23017s give 32 inputs, one per
+All 32 COM pins are tied to the tester's GND. Each NO pin goes straight to an MCP23017 input with its
+pull-up on. A closed relay pulls its NO pin LOW. Two MCP23017s give 32 inputs, one per
 circuit, so the tester checks all 64 pins (32 circuits).
 
 1. **Save:** reads every relay's current state from the RelayBox (`XX2`) so it can put them back afterwards.
@@ -47,63 +47,17 @@ circuit, so the tester checks all 64 pins (32 circuits).
 **Limitation of 32 inputs:** all COM pins are joined in the tester, so a swapped COM wire, or a short
 between two COM pins, can't be detected. Full COM checking would need 64 inputs (4× MCP23017).
 
-## Hardware (hand-wired, no PCB)
+## Hardware
 
-There is also a **two-layer** through-hole carrier PCB (Rev D, 124 x 102 mm), made by JLCPCB. The RP2350-ETH and the two MCP23017 boards plug into it and a TP4056 USB-C module charges a LiPo.
-It uses a different GPIO assignment for the buttons and the backlight (see its README). See [pcb/README.md](pcb/README.md), and
-[case/README.md](case/README.md) for its 3D-printed case. This section
-describes the hand-wired build from modules.
+The tester is built on the carrier PCB: the RP2350-ETH and the two MCP23017 boards plug into it, and a
+TP4056 USB-C module charges a LiPo held in the case lid. Parts list, assembly and ordering are in
+[pcb/README.md](pcb/README.md); the case is in [case/README.md](case/README.md).
 
-### Bill of materials
+### Test connector wiring (DRC16-70S)
 
-| Ref | Part | Notes |
-|---|---|---|
-| U1 | Waveshare RP2350-ETH | RP2350A + CH9120 Ethernet (on-board) |
-| U2, U3 | Waveshare MCP23017 IO Expansion Board | U2: all address pads open (0x27). U3: short A0 (0x26) |
-| DS1 | Waveshare 1.9inch LCD Module | ST7789V2, 170×320, SPI, 3.3 V |
-| J1 | DRC16-70S | Mates with the RelayBox DRC16-70P |
-| RN1–RN4 | 8× 1 kΩ isolated resistor network, DIP-16 (e.g. 4116R-1-102) | Or 32 discrete 1 kΩ resistors |
-| M1 | IP5306 18650 charger/boost module, USB-C | Charges the cell, 5 V output |
-| BT1 | 18650 Li-ion cell, **protected**, + holder | |
-| SW1 | Slide/toggle switch | Power |
-| SW2–SW4 | Momentary push buttons | UP, NEXT, START |
-| D1 | SS14 (or 1N5819) Schottky | 5 V → VSYS |
-| D2 | 1N4148 | Across the buzzer |
-| BZ1 | Active buzzer, 5 V | |
-| Q1 | S8050 / 2N3904 NPN | Buzzer driver |
-| R1, R2 | 100 kΩ | Battery voltage divider |
-| R3 | 1 kΩ | Q1 base |
-| R4 | 10 kΩ | Q1 base pull-down |
-| C1 | 100 nF | Battery sense filter |
-
-### RP2350-ETH connections
-
-| Pin | GPIO | Connects to |
-|---|---|---|
-| 24 | GP0 | LCD DC |
-| 23 | GP1 | LCD CS |
-| 21 | GP2 | LCD CLK |
-| 20 | GP3 | LCD DIN |
-| 19 | GP4 | I2C SDA → U2 and U3 SDA |
-| 18 | GP5 | I2C SCL → U2 and U3 SCL |
-| 16 | GP6 | LCD RST |
-| 15 | GP7 | SW2 UP → GND |
-| 14 | GP8 | SW3 NEXT → GND |
-| 13 | GP9 | SW4 START → GND |
-| 12 | GP22 | LCD BL |
-| 10 | GP26/ADC0 | Battery sense (R1/R2 divider midpoint) |
-| 9 | GP27 | R3 → Q1 base (buzzer) |
-| 2 | VSYS | D1 cathode (5 V from SW1 through D1) |
-| 5 | 3V3(OUT) | +3V3 → U2, U3, LCD VCC |
-| 3, 8, 17, 22 | GND / AGND | GND |
-| — | GP17–GP21 | CH9120, on-board, nothing to wire |
-
-GP28 is spare. Pins 1 (VBUS), 4 (3V3_EN), 6 (ADC_VREF) and 11 (RUN) are not connected.
-
-### Test connector J1 (DRC16-70S)
-
-Same pin numbers as the RelayBox J2. Every COM pin goes to GND; every NO pin goes through 1 kΩ to the
-listed input. Pins 7, 8, 21, 22, 35 and 36 are unused.
+Same pin numbers as the RelayBox J2. Every COM pin goes to GND; every NO pin goes to the listed
+MCP23017 input (U2 at 0x27, U3 at 0x26). Pins 7, 8, 21, 22, 35 and 36 are unused. Use this table to
+meter the cable after soldering it to J1.
 
 | Relay | COM | NO | Input | | Relay | COM | NO | Input |
 |---|---|---|---|---|---|---|---|---|
@@ -123,23 +77,6 @@ listed input. Pins 7, 8, 21, 22, 35 and 36 are unused.
 | R14 | 39 | 40 | U2 GPB5 | | R30 | 31 | 32 | U3 GPB5 |
 | R15 | 9 | 10 | U2 GPB6 | | R31 | 1 | 2 | U3 GPB6 |
 | R16 | 23 | 24 | U2 GPB7 | | R32 | 15 | 16 | U3 GPB7 |
-
-Resistor networks: RN1 = R1–R8, RN2 = R9–R16, RN3 = R17–R24, RN4 = R25–R32. Resistor *k* sits between
-pin *k* (NO side) and pin 17−*k* (MCP side).
-
-### Power
-
-18650 → M1 (USB-C charging, 5 V boost) → SW1 → +5V → D1 → U1 VSYS. D1 lets the tester stay on the
-battery while USB is plugged in for programming, and stops either source back-feeding the other. The
-buzzer runs from +5V. R1/R2 halve the cell voltage for GP26, which drives the LCD battery gauge. At
-about 5 % the tester shows a low-battery warning.
-
-For this build, set `HAS_VREF` to 0 in `firmware/src/pins.h`. The firmware default is 1 for the
-carrier PCB, which measures its sagging 3.3 V rail against a 2.048 V reference on GP28. The boost
-here keeps the rail at a steady 3.3 V, and GP28 is not connected.
-
-`pins.h` also follows the carrier PCB for the buttons and the backlight: UP = GP7, NEXT = GP8,
-START = GP9, backlight = GP22. Wire this build the same way, or change `pins.h` to match your wiring.
 
 ## Firmware
 

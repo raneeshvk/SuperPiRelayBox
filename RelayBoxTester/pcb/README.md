@@ -108,8 +108,8 @@ USB-C ─► TP4056 module ─► LiPo (B+/B−)
   Below roughly 3.7 V the 3.3 V rail starts to sag with the battery.
 - D1 keeps the RP2350-ETH's own USB port (used for flashing) from back-feeding 5 V into the LiPo.
 - That sagging rail is also the ADC's reference, so without a correction a falling battery would read as
-  rising. U4 (2.048 V on GP28/ADC2) lets the firmware measure the real rail (`HAS_VREF` in
-  `firmware/src/pins.h`) and correct the reading.
+  rising. U4 (2.048 V on GP28/ADC2) lets the firmware measure the real rail
+  (`PIN_VREF_ADC` in `firmware/src/pins.h`) and correct the reading.
 - The 3.3 V rail powers both MCP23017 modules and the LCD.
 
 ## Pin assignment

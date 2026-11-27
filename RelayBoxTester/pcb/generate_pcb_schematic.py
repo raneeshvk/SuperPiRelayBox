@@ -9,7 +9,7 @@ On the board: power slide switch, 1N5817 into VSYS, battery divider, active buzz
 3 tall tactile buttons, 1x8 header for the Waveshare 1.9" LCD, I2C pull-ups, and
 J1: 2x35 plated holes, one per DRC16 pin: wires are soldered straight to the DRC16-70S cups.
 The relay NO lines go straight to the MCP23017 inputs (internal pull-ups on).
-The netlist matches the module-based design in ../hardware and the firmware's pins.h.
+The netlist matches the firmware's pins.h.
 
 Run:  python3 generate_pcb_schematic.py
 """
@@ -75,7 +75,7 @@ def two_pin(key, name, ref, desc, gfx, fp, names=("~", "~"), types=("passive", "
 # =============================================================================
 # Symbols
 # =============================================================================
-# RP2350-ETH: same pin numbering as ../hardware (left 1-12 top->bottom, right 13-24 bottom->top)
+# RP2350-ETH: left 1-12 top->bottom, right 13-24 bottom->top (Waveshare pinout)
 s = Sym("RP2350-ETH", "U", "RP2350-ETH", "Waveshare RP2350-ETH module (plugs into 2x 1x12 sockets).",
         ref_at=(-15.24, 19.05), val_at=(2.54, -19.05))
 s.rect(-15.24, 16.51, 15.24, -16.51)

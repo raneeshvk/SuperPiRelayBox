@@ -84,15 +84,13 @@ static void beepAlarm()
 // reference on GP28 gives the real rail voltage; without it a falling battery would read as rising.
 static float adcSupplyVolts()
 {
-#if HAS_VREF
   uint32_t sum = 0;
   for (int i = 0; i < 16; i++)
     sum += analogRead(PIN_VREF_ADC);
   float raw = sum / 16.0f;
   if (raw > 2000.0f && raw < 3500.0f) // plausible: rail between 2.4 and 4.2 V
     return VREF_VOLTS * 4095.0f / raw;
-#endif
-  return 3.3f;
+  return 3.3f; // reference missing or not fitted: assume the nominal rail
 }
 static float batteryVolts()
 {
