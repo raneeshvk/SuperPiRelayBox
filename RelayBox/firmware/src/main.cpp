@@ -307,15 +307,16 @@ void setup()
   for (int i = 0; i < 4; i++)
     relays[i] = relaysSaved[i] = EEPROM.read(EEPROM_PINSTATE_ADDR + i);
 
-  // restore the saved relay states
+  // restore the saved relay states. Load the output latches while the pins are still inputs, then
+  // switch them to outputs: OLAT is 0 after reset, and a relay input driven LOW energises the relay.
   mcp1.begin(7);
   mcp2.begin(6);
+  mcp1.writeGPIOAB(relays[0] | (relays[1] << 8));
+  mcp2.writeGPIOAB(relays[2] | (relays[3] << 8));
   for (int i = 0; i < 16; i++)
   {
     mcp1.pinMode(i, OUTPUT);
     mcp2.pinMode(i, OUTPUT);
-    mcp1.digitalWrite(i, (relays[i / 8] >> (i % 8)) & 1);
-    mcp2.digitalWrite(i, (relays[2 + i / 8] >> (i % 8)) & 1);
     delay(1);
   }
 
