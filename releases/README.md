@@ -5,6 +5,8 @@ listed, by `make_release.sh`.
 
 | File | Device | Version | Built from | How to flash |
 |---|---|---|---|---|
+| `RelayBox-2.0.1.uf2` | RelayBox (Pico + W5100S) | 2.0.1 | `6b29c72` | First install over USB: see below |
+| `RelayBox-2.0.1.bin` | RelayBox | 2.0.1 | `6b29c72` | Over Ethernet: `python3 ../RelayBox/firmware/tools/relaybox.py <IPs> flash RelayBox-2.0.1.bin` |
 | `RelayBox-2.0.0.uf2` | RelayBox (Pico + W5100S) | 2.0.0 | `fd009e4` | First install over USB: see below |
 | `RelayBox-2.0.0.bin` | RelayBox | 2.0.0 | `fd009e4` | Over Ethernet: `python3 ../RelayBox/firmware/tools/relaybox.py <IPs> flash RelayBox-2.0.0.bin` |
 | `RelayBoxTester-1.0.0.uf2` | RelayBox Tester (RP2350-ETH) | 1.0.0 | `fd009e4` | Over USB: see below |
