@@ -88,8 +88,9 @@ answers on the network.
 > directly, so the supply would back-feed into the PC's USB port.
 
 On a Windows PC without PlatformIO, use `flash_usb.cmd` with the ready-built `.uf2` in
-[releases/](../../releases/README.md) instead. It does steps 3 and 4 for you and checks that the image
-matches the board. By hand:
+[releases/](../../releases/README.md) instead. It does steps 3 and 4 for you, checks that the image
+matches the board, and can write the box's IP, mask, gateway and MAC in the same step, which replaces
+step 6. `setup_box.cmd` there does step 6 over Ethernet. By hand:
 
 1. Build: `pio run` creates `.pio/build/pico/firmware.uf2`, or take `RelayBox-<version>.uf2` from `releases/`.
 2. Disconnect the box's 5 V supply. Ethernet can stay connected.

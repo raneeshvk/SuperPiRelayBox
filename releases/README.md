@@ -22,13 +22,18 @@ Needs nothing installed (no PlatformIO, no Python): it uses the PowerShell built
 Keep `flash_usb.cmd` and `flash_usb.ps1` in the same folder as the `.uf2` files.
 
 1. Double-click `flash_usb.cmd` and pick the file by number, or drop a `.uf2` onto `flash_usb.cmd`.
-2. Follow the prompts. For a RelayBox it first asks you to disconnect the 5 V supply.
-3. The tool restarts the board into its bootloader through its USB serial port, so you don't have to open
+2. **RelayBox:** it offers to set the box's IP address, subnet mask, gateway and MAC in the same step. Say
+   yes for a new box: the box then starts on its real address, with no network setup afterwards. Press
+   Enter at the MAC prompt to keep the box's own unique `02:…` address. The settings replace any already
+   stored on the box, and its saved relay states are cleared (all off). Say no to keep a box's current
+   settings.
+3. Follow the prompts. For a RelayBox it asks you to disconnect the 5 V supply.
+4. The tool restarts the board into its bootloader through its USB serial port, so you don't have to open
    the box to reach the button. A blank board, or one whose firmware has crashed, has no serial port: the
    tool then asks you to hold BOOTSEL (BOOT on the tester) while plugging in USB.
-4. Before writing anything, it checks that the file is built for the board's chip: RelayBox files only go
+5. Before writing anything, it checks that the file is built for the board's chip: RelayBox files only go
    onto the RelayBox's RP2040, and tester files only onto the tester's RP2350.
-5. It reports when the board has taken the image and restarted. **RelayBox:** unplug USB at once, then
+6. It reports when the board has taken the image and restarted. **RelayBox:** unplug USB at once, then
    reconnect the 5 V supply.
 
 If Windows SmartScreen warns about a downloaded file, choose **More info → Run anyway**.
@@ -44,6 +49,23 @@ If Windows SmartScreen warns about a downloaded file, choose **More info → Run
 
 Don't swap the files. A RelayBox refuses the wrong image over Ethernet, but over USB a board takes
 whatever `.uf2` it is given, as long as it was built for its chip.
+
+## Setting a RelayBox's address over Ethernet, on Windows: setup_box.cmd
+
+To set up or change a box that already runs firmware 2.x, without opening it and without Python
+(`relaybox.py find` / `set` do the same). Keep `setup_box.cmd` and `setup_box.ps1` together.
+
+1. Connect the box's Ethernet to the same network (or switch) as the PC, and double-click `setup_box.cmd`.
+2. It lists every box that answers, by MAC, even ones whose IP doesn't fit the PC's subnet. New boxes
+   show as `(new)` on 192.168.0.250.
+3. Pick one, and enter its IP address, subnet mask, gateway and MAC. Press Enter to keep a value. The tool
+   warns if the IP is already in use, and refuses a MAC that another box has.
+4. It sends the settings to that box only (addressed by MAC), waits for the box to restart, and shows the
+   settings it came back on. For the next new box it suggests the next IP address.
+
+If no box is listed: Windows Firewall may be dropping the boxes' broadcast answers. Allow
+**Windows PowerShell** if Windows asks, or give the PC an address in the box's subnet (for a new box,
+for example 192.168.0.1 / 255.255.255.0).
 
 ## Adding a release
 

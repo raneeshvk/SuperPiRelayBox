@@ -19,7 +19,8 @@ RelayBoxTester/
                        routed board, build scripts, Gerbers
   case/                3D-printed case: OpenSCAD source and STLs
 releases/              Ready-to-flash firmware (.uf2 / .bin) for both, with checksums, and
-                       flash_usb.cmd to install a .uf2 over USB from Windows
+                       Windows tools: flash_usb.cmd installs a .uf2 over USB (and can set the
+                       box's IP and MAC), setup_box.cmd sets IP and MAC over Ethernet
 ```
 
 Each folder has its own README with details:

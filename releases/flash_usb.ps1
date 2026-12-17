@@ -4,6 +4,7 @@
 # The script restarts the board into its USB bootloader through its USB serial port. A board with no
 # firmware yet has no serial port: the script then asks for the BOOTSEL button instead. It refuses an
 # image built for the other board's chip, copies the image, and waits for the board to restart.
+# For a RelayBox it can also write the IP address, subnet mask, gateway and MAC in the same step.
 param([string]$Uf2)
 
 $ErrorActionPreference = 'Stop'
@@ -86,6 +87,111 @@ function Reset-ToBootloader([string]$port) {
     }
 }
 
+# ---- network settings written together with the RelayBox firmware --------------------------------
+#
+# The RelayBox keeps its settings in a 256-byte EEPROM image at the start of the last 4 KB flash sector
+# (_EEPROM_start = 0x101FF000 in the RelayBox build). One extra UF2 block written there gives the box its
+# settings at first start. Layout (RelayBox/firmware/src/config.h):
+#   0..5 MAC (all FF = make one from the Pico's unique ID)   6..9 IP   10..13 relay states (FF = all off)
+#   16.. "RCFG" magic, version 1, mask[4], gateway[4], dns[4], UDP port (little-endian)
+# The bootloader erases the whole sector before writing the block, so anything else stored there goes.
+
+function ConvertTo-IpBytes([string]$s) {
+    if ($s -notmatch '^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\s*$') { return $null }
+    $b = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4])
+    if (@($b | Where-Object { $_ -gt 255 }).Count) { return $null }
+    return , $b
+}
+
+function Read-Default([string]$prompt, [string]$default) {
+    $v = Read-Host "$prompt [$default]"
+    if ([string]::IsNullOrWhiteSpace($v)) { return $default }
+    return $v.Trim()
+}
+
+function Read-YesNo([string]$prompt, [bool]$default) {
+    $v = Read-Host ($prompt + $(if ($default) { ' (Y/n)' } else { ' (y/N)' }))
+    if ([string]::IsNullOrWhiteSpace($v)) { return $default }
+    return ($v.Trim() -match '^[Yy]')
+}
+
+# Asks for IP, mask, gateway and MAC. Returns them, or $null if the user does not confirm.
+function Read-NetSettings {
+    while ($true) {
+        $ip = ConvertTo-IpBytes (Read-Host '  IP address, e.g. 10.1.20.31')
+        if ($ip -and ($ip -join '.') -ne '0.0.0.0' -and ($ip -join '.') -ne '255.255.255.255') { break }
+        Write-Host '  Not a valid IP address' -ForegroundColor Yellow
+    }
+    while ($true) {
+        $mask = ConvertTo-IpBytes (Read-Default '  Subnet mask' '255.255.255.0')
+        $bits = if ($mask) { ($mask | ForEach-Object { [Convert]::ToString($_, 2).PadLeft(8, '0') }) -join '' } else { '' }
+        if ($bits -match '^1+0*$') { break }
+        Write-Host '  Not a valid subnet mask, e.g. 255.255.255.0' -ForegroundColor Yellow
+    }
+    $net = @(0..3 | ForEach-Object { $ip[$_] -band $mask[$_] })
+    $net[3] = [Math]::Min($net[3] + 1, 255)
+    while ($true) {
+        $gw = ConvertTo-IpBytes (Read-Default '  Gateway' ($net -join '.'))
+        if ($gw) { break }
+        Write-Host '  Not a valid IP address' -ForegroundColor Yellow
+    }
+    while ($true) {
+        $m = Read-Host "  MAC address (Enter = automatic: the box's own unique 02:... address)"
+        if ([string]::IsNullOrWhiteSpace($m)) { $mac = $null; $macText = 'automatic'; break }
+        $m = $m.Trim()
+        if ($m -match '^[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}$') {
+            $h = $m -replace '[:-]', ''
+            $mac = @(0..5 | ForEach-Object { [Convert]::ToInt32($h.Substring($_ * 2, 2), 16) })
+            $macText = ($mac | ForEach-Object { '{0:X2}' -f $_ }) -join ':'
+            $zero = -not @($mac | Where-Object { $_ -ne 0 }).Count
+            $ones = -not @($mac | Where-Object { $_ -ne 255 }).Count
+            if (-not $zero -and -not $ones -and -not ($mac[0] -band 1)) { break }
+        }
+        Write-Host '  Not a valid device MAC address, e.g. 02:1A:2B:3C:4D:5E (the first byte must be even)' -ForegroundColor Yellow
+    }
+    Write-Host ''
+    Write-Host ("  The box will start on IP {0}, mask {1}, gateway {2}, MAC {3}, UDP port 8888." -f
+        ($ip -join '.'), ($mask -join '.'), ($gw -join '.'), $macText)
+    if (-not (Read-YesNo '  Correct?' $true)) { return $null }
+    return @{ Ip = $ip; Mask = $mask; Gw = $gw; Mac = $mac; Text = "$($ip -join '.') (MAC $macText)" }
+}
+
+# Writes a copy of the .uf2 with one more block that holds the settings. Returns the copy's path.
+function New-SettingsUf2([string]$path, $s) {
+    $in = [IO.File]::ReadAllBytes($path)
+    $n = $in.Length / 512
+    $out = New-Object byte[] ($in.Length + 512)
+    [Array]::Copy($in, $out, $in.Length)
+    $put = { param($at, [uint32]$v) [Array]::Copy([BitConverter]::GetBytes($v), 0, $out, $at, 4) }
+    $hex = { param($h) [Convert]::ToUInt32($h, 16) }
+
+    # every block carries the total block count: one more now
+    for ($k = 0; $k -lt $n; $k++) { & $put ($k * 512 + 24) ($n + 1) }
+
+    $ee = New-Object byte[] 256
+    for ($i = 0; $i -lt 256; $i++) { $ee[$i] = 255 }
+    if ($s.Mac) { for ($i = 0; $i -lt 6; $i++) { $ee[$i] = $s.Mac[$i] } }
+    for ($i = 0; $i -lt 4; $i++) { $ee[6 + $i] = $s.Ip[$i] }
+    $cfg = @(0x52, 0x43, 0x46, 0x47, 1) + $s.Mask + $s.Gw + @(8, 8, 8, 8) + @(0xB8, 0x22)   # "RCFG", v1, ..., port 8888
+    for ($i = 0; $i -lt $cfg.Count; $i++) { $ee[16 + $i] = $cfg[$i] }
+
+    $o = $n * 512
+    & $put $o        (& $hex '0A324655')     # UF2 magic
+    & $put ($o + 4)  (& $hex '9E5D5157')
+    & $put ($o + 8)  (& $hex '00002000')     # flags: family ID present
+    & $put ($o + 12) (& $hex '101FF000')     # target address: the EEPROM sector
+    & $put ($o + 16) 256                     # payload size
+    & $put ($o + 20) $n                      # block number
+    & $put ($o + 24) ($n + 1)                # total blocks
+    & $put ($o + 28) (& $hex 'E48BFF56')     # family: RP2040
+    [Array]::Copy($ee, 0, $out, $o + 32, 256)
+    & $put ($o + 508) (& $hex '0AB16F30')    # final magic
+
+    $tmp = Join-Path $env:TEMP ([IO.Path]::GetFileNameWithoutExtension($path) + '-with-settings.uf2')
+    [IO.File]::WriteAllBytes($tmp, $out)
+    return $tmp
+}
+
 Write-Host 'RelayBox / RelayBox Tester: install firmware over USB'
 Write-Host ''
 
@@ -107,6 +213,18 @@ $want = $Chips[$chip]
 Write-Host ''
 Write-Host "Image: $leaf"
 Write-Host "For:   $($want.Board), $chip"
+
+$settings = $null
+if ($chip -eq 'RP2040') {
+    Write-Host ''
+    Write-Host 'The box can get its IP address, subnet mask, gateway and MAC in the same step.'
+    Write-Host 'If you do, they replace the settings already stored on the box, and its saved relay states (all off).'
+    Write-Host 'If you do not, the box keeps its settings (a new box starts on 192.168.0.250).'
+    while (Read-YesNo 'Set them now?' $false) {
+        $settings = Read-NetSettings
+        if ($settings) { break }
+    }
+}
 
 # ---- 2. connect ----------------------------------------------------------------------------------
 Write-Host ''
@@ -151,9 +269,16 @@ if ($drive.VolumeName -ne $want.Drive) {
 }
 
 # ---- 4. install ----------------------------------------------------------------------------------
-Write-Host "Writing $leaf to $d ($($drive.VolumeName))..."
+$image = $Uf2
+if ($settings) {
+    $image = New-SettingsUf2 $Uf2 $settings
+    Write-Host "Writing $leaf with the settings for $($settings.Text) to $d ($($drive.VolumeName))..."
+} else {
+    Write-Host "Writing $leaf to $d ($($drive.VolumeName))..."
+}
 $copyError = ''
-try { Copy-Item -LiteralPath $Uf2 -Destination "$d\" } catch { $copyError = $_.Exception.Message }
+try { Copy-Item -LiteralPath $image -Destination "$d\" } catch { $copyError = $_.Exception.Message }
+if ($settings) { Remove-Item -LiteralPath $image -ErrorAction SilentlyContinue }
 # The bootloader restarts the board as soon as it has the whole image, so the drive disappears.
 $gone = Wait-Until { if (-not (Find-BootDrives | Where-Object { $_.DeviceID -eq $d })) { $true } } 30
 if (-not $gone) { Fail "the $($drive.VolumeName) drive is still there, so the board did not take the image. $copyError" }
@@ -170,5 +295,10 @@ if ($chip -eq 'RP2040') {
     Write-Host ''
     Write-Host 'UNPLUG USB NOW, then reconnect the 5 V supply.' -ForegroundColor Yellow
     Write-Host 'On USB alone the relay boards run from the PC, and restored relays can draw more than a USB port supplies.'
-    Write-Host 'A new box answers on 192.168.0.250. A box that was already set up keeps its MAC, IP and relay states.'
+    if ($settings) {
+        Write-Host "The box starts on $($settings.Text)."
+    } else {
+        Write-Host 'A new box answers on 192.168.0.250. A box that was already set up keeps its MAC, IP and relay states.'
+        Write-Host 'To set or change them over Ethernet, use setup_box.cmd.'
+    }
 }
