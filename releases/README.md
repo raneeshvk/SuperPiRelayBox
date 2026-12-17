@@ -87,6 +87,14 @@ If no box is listed: Windows Firewall may be dropping the boxes' broadcast answe
 **Windows PowerShell** if Windows asks, or give the PC an address in the box's subnet (for a new box,
 for example 192.168.0.1 / 255.255.255.0).
 
+## Testing a RelayBox's relays, on Windows: test_relays.cmd
+
+After assembly, double-click `test_relays.cmd` (keep `test_relays.ps1` with it) and enter the box's IP.
+It switches the 32 relays one at a time over UDP. In step mode (`s`) you confirm each click, and it lists
+any relay that didn't answer or switch, by module and channel (for example `R5 (K1 CH4)`). The PC needs an
+address in the box's subnet. On Linux: `relaybox.py <IP> test`. Details are in
+[RelayBox/firmware/README.md](../RelayBox/firmware/README.md#testing-the-relays-after-assembly).
+
 ## Adding a release
 
 1. Bump `custom_fw_version` in the project's `platformio.ini` and commit the change.

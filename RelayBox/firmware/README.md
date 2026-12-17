@@ -13,9 +13,10 @@ manifest, and nothing to configure on the box beforehand.
 | Same, when its IP is unknown or unreachable | `python3 relaybox.py 02:1A:2B:3C:4D:5E set ip=10.1.20.40` |
 | Restart boxes | `python3 relaybox.py 10.1.20.10-40 reboot` |
 | Flash new firmware | `python3 relaybox.py 10.1.20.10-40 flash firmware.bin` |
+| Test every relay after assembly | `python3 relaybox.py 10.1.20.31 test` |
 
 Targets can be one IP, a list (`10.1.20.31,10.1.20.35`), a last-octet range (`10.1.20.10-40`), or, for
-every command except `flash`, a MAC address.
+every command except `flash` and `test`, a MAC address.
 
 `version` prints each box's firmware version, for example `10.1.20.31  2.0.0`. Boxes still on 1.x answer
 it too (they print `1.1.0`), so it shows which ones still need the one-time upgrade below. `find` and
@@ -23,9 +24,26 @@ it too (they print `1.1.0`), so it shows which ones still need the one-time upgr
 
 ## Relay control (unchanged)
 
-UDP port 8888 and USB serial: `XX0` off, `XX1` on, `XX2` status, where XX is the relay in hex
-(`00`–`1f`). The box answers `0` or `1`, the relay's state. Relay states survive restarts and power cuts:
-they are saved at most every 10 minutes, and always before a restart or a firmware install.
+UDP port 8888 and USB serial: `XX0` drives the relay's input LOW, `XX1` HIGH, `XX2` reads it, where XX
+is the relay number minus 1 in hex (`00` = R1 … `1f` = R32). The box answers `0` or `1`, the pin level it
+reads back. The relay modules have active-low inputs, so **`XX0` energises a relay and `XX1` releases
+it**. Relay states survive restarts and power cuts: they are saved at most every 10 minutes, and always
+before a restart or a firmware install.
+
+## Testing the relays after assembly
+
+`python3 relaybox.py 10.1.20.31 test` on Linux, or `test_relays.cmd` from
+[releases/](../../releases/README.md) on Windows (nothing to install), switches the relays one at a time:
+
+- `s`, step: each relay goes on, you answer whether it clicked and its LED lit, then it goes off.
+- `a`, automatic: each relay on for about a second while you watch.
+- `5 on`, `5 off`, `off` (all off) and `st` (the state of all 32) for single checks.
+
+Each relay is shown with its module and channel, for example `R5 (K1 CH4)`. At the end it lists every
+relay that didn't answer, read back the wrong level, or wasn't seen to switch, and on quitting it puts the
+relays back as they were. The box's answers show that it carried out each command. Only your eyes and ears
+show that the relay itself switched; the RelayBox Tester checks the contacts too. If `1` turns out to be
+what clicks a relay on some box, run with `--on 1` (`-On 1` on Windows).
 
 ## Setting the address
 

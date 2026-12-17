@@ -20,7 +20,8 @@ RelayBoxTester/
   case/                3D-printed case: OpenSCAD source and STLs
 releases/              Ready-to-flash firmware (.uf2 / .bin) for both, with checksums, and
                        Windows tools: flash_usb.cmd installs a .uf2 over USB (and can set the
-                       box's IP and MAC), setup_box.cmd sets IP and MAC over Ethernet.
+                       box's IP and MAC), setup_box.cmd sets IP and MAC over Ethernet,
+                       test_relays.cmd switches each relay to check a new box.
                        Linux: flash_usb.py does what flash_usb.cmd does
 ```
 
