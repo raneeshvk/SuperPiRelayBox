@@ -16,6 +16,25 @@ Check a download with `sha256sum -c SHA256SUMS` (Linux/macOS) or `certutil -hash
 
 ## Flashing a .uf2 over USB
 
+### On Windows, with flash_usb.cmd
+
+Needs nothing installed (no PlatformIO, no Python): it uses the PowerShell built into Windows 10 and 11.
+Keep `flash_usb.cmd` and `flash_usb.ps1` in the same folder as the `.uf2` files.
+
+1. Double-click `flash_usb.cmd` and pick the file by number, or drop a `.uf2` onto `flash_usb.cmd`.
+2. Follow the prompts. For a RelayBox it first asks you to disconnect the 5 V supply.
+3. The tool restarts the board into its bootloader through its USB serial port, so you don't have to open
+   the box to reach the button. A blank board, or one whose firmware has crashed, has no serial port: the
+   tool then asks you to hold BOOTSEL (BOOT on the tester) while plugging in USB.
+4. Before writing anything, it checks that the file is built for the board's chip: RelayBox files only go
+   onto the RelayBox's RP2040, and tester files only onto the tester's RP2350.
+5. It reports when the board has taken the image and restarted. **RelayBox:** unplug USB at once, then
+   reconnect the 5 V supply.
+
+If Windows SmartScreen warns about a downloaded file, choose **More info → Run anyway**.
+
+### By hand (any computer)
+
 1. **RelayBox:** disconnect its 5 V supply first. It feeds the Pico's VBUS directly and would back-feed
    the PC's USB port.
 2. Hold the **BOOTSEL** button on the Pico board, or on the tester's RP2350-ETH, and plug it into the PC by USB.

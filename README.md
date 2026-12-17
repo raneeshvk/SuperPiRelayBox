@@ -18,7 +18,8 @@ RelayBoxTester/
   pcb/                 Two-layer carrier PCB (KiCad 10) for JLCPCB: schematic,
                        routed board, build scripts, Gerbers
   case/                3D-printed case: OpenSCAD source and STLs
-releases/              Ready-to-flash firmware (.uf2 / .bin) for both, with checksums
+releases/              Ready-to-flash firmware (.uf2 / .bin) for both, with checksums, and
+                       flash_usb.cmd to install a .uf2 over USB from Windows
 ```
 
 Each folder has its own README with details:

@@ -87,7 +87,11 @@ answers on the network.
 > **Never connect USB while the box's 5 V supply (J1) is connected.** J1 feeds the Pico board's VBUS
 > directly, so the supply would back-feed into the PC's USB port.
 
-1. Build: `pio run` creates `.pio/build/pico/firmware.uf2`.
+On a Windows PC without PlatformIO, use `flash_usb.cmd` with the ready-built `.uf2` in
+[releases/](../../releases/README.md) instead. It does steps 3 and 4 for you and checks that the image
+matches the board. By hand:
+
+1. Build: `pio run` creates `.pio/build/pico/firmware.uf2`, or take `RelayBox-<version>.uf2` from `releases/`.
 2. Disconnect the box's 5 V supply. Ethernet can stay connected.
 3. On the W5100S-EVB-Pico inside the box, hold the white **BOOTSEL** button, plug USB into the PC, then
    release it. A drive named **RPI-RP2** appears; no driver is needed.

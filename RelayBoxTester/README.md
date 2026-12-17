@@ -88,6 +88,9 @@ pio run                      # builds .pio/build/rp2350eth/firmware.uf2
 pio run -t upload            # or hold BOOT, plug USB, copy firmware.uf2 to the RP2350 drive
 ```
 
+On a Windows PC without PlatformIO, install the ready-built `RelayBoxTester-<version>.uf2` with
+`flash_usb.cmd` from [releases/](../releases/README.md).
+
 The USB serial port (115200 baud) prints a detailed report after each test.
 
 ### Using the tester
