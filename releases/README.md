@@ -38,6 +38,26 @@ Keep `flash_usb.cmd` and `flash_usb.ps1` in the same folder as the `.uf2` files.
 
 If Windows SmartScreen warns about a downloaded file, choose **More info → Run anyway**.
 
+### On Linux, with flash_usb.py
+
+The same tool for Linux: Python 3 only, no packages, no PlatformIO. It asks the same questions, does the
+same checks, and can write a RelayBox's IP, mask, gateway and MAC in the same step.
+
+```
+./flash_usb.py                                    # pick a .uf2 from this folder, then follow the prompts
+./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 # with settings, without asking for them
+                                                  # (--mask, default 255.255.255.0; --gw, default the
+                                                  #  subnet's first address; --mac, default automatic)
+./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 --save box31.uf2   # only write the image to a file
+```
+
+- Restarting the board without the button needs access to its USB serial port (`/dev/ttyACM*`). Join the
+  `dialout` group once: `sudo usermod -aG dialout $USER`, then log out and in. Without that, the tool asks
+  for the BOOTSEL button instead.
+- The flashing drive is mounted by the desktop, or by `udisksctl` when nothing mounts it.
+- To set or change a box's address over Ethernet on Linux, use `relaybox.py find` and `set`
+  (see [RelayBox/firmware/README.md](../RelayBox/firmware/README.md)).
+
 ### By hand (any computer)
 
 1. **RelayBox:** disconnect its 5 V supply first. It feeds the Pico's VBUS directly and would back-feed
