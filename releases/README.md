@@ -24,9 +24,12 @@ Keep `flash_usb.cmd` and `flash_usb.ps1` in the same folder as the `.uf2` files.
 1. Double-click `flash_usb.cmd` and pick the file by number, or drop a `.uf2` onto `flash_usb.cmd`.
 2. **RelayBox:** it offers to set the box's IP address, subnet mask, gateway and MAC in the same step. Say
    yes for a new box: the box then starts on its real address, with no network setup afterwards. Press
-   Enter at the MAC prompt to keep the box's own unique `02:…` address. The settings replace any already
-   stored on the box, and its saved relay states are cleared (all off). Say no to keep a box's current
-   settings.
+   Enter at the MAC prompt to keep the box's own unique `02:…` address. The settings replace the network
+   settings stored on the box; its relay states are kept. Say no to keep a box's current settings. This
+   needs RelayBox firmware **2.0.2 or later**: the settings go into a page of the firmware image, and the
+   box takes them over once at its first start. The tools don't offer it for older images. (Before 2.0.2
+   the tools wrote the settings straight into the box's settings store, which the bootloader doesn't erase,
+   so on a Pico that already held settings the old and new values got mixed.)
 3. Follow the prompts. For a RelayBox it asks you to disconnect the 5 V supply.
 4. The tool restarts the board into its bootloader through its USB serial port, so you don't have to open
    the box to reach the button. A blank board, or one whose firmware has crashed, has no serial port: the

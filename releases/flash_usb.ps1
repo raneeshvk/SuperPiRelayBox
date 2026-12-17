@@ -89,12 +89,27 @@ function Reset-ToBootloader([string]$port) {
 
 # ---- network settings written together with the RelayBox firmware --------------------------------
 #
-# The RelayBox keeps its settings in a 256-byte EEPROM image at the start of the last 4 KB flash sector
-# (_EEPROM_start = 0x101FF000 in the RelayBox build). One extra UF2 block written there gives the box its
-# settings at first start. Layout (RelayBox/firmware/src/config.h):
-#   0..5 MAC (all FF = make one from the Pico's unique ID)   6..9 IP   10..13 relay states (FF = all off)
-#   16.. "RCFG" magic, version 1, mask[4], gateway[4], dns[4], UDP port (little-endian)
-# The bootloader erases the whole sector before writing the block, so anything else stored there goes.
+# RelayBox firmware 2.0.2 and later carries a settings page inside its image: one 256-byte UF2 block that
+# starts with "RelayBoxSettings" (UsbSettings in RelayBox/firmware/src/config.cpp). The tool fills it in:
+#   0..15 marker   16..19 id (random, 0 = none)   20..25 MAC (all FF = automatic)   26..29 IP
+#   30..33 mask    34..37 gateway                 38..39 UDP port (little-endian)
+# At its next start the box copies them into its stored settings, once per id. Being part of the image,
+# the page is erased and written like the rest of it. (Earlier versions added a block aimed straight at the
+# stored settings; the bootloader does not erase that sector, so the new bits mixed with the old ones.)
+
+# Byte offset of the UF2 block that holds the settings page, or -1 (firmware before 2.0.2).
+function Find-SettingsBlock([byte[]]$b) {
+    $marker = [Text.Encoding]::ASCII.GetBytes('RelayBoxSettings')
+    $found = @()
+    for ($o = 0; $o -lt $b.Length; $o += 512) {
+        if ([BitConverter]::ToUInt32($b, $o + 16) -ne 256) { continue }
+        $same = $true
+        for ($i = 0; $i -lt 16; $i++) { if ($b[$o + 32 + $i] -ne $marker[$i]) { $same = $false; break } }
+        if ($same) { $found += $o }
+    }
+    if ($found.Count -eq 1) { return $found[0] }
+    return -1
+}
 
 function ConvertTo-IpBytes([string]$s) {
     if ($s -notmatch '^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\s*$') { return $null }
@@ -118,15 +133,22 @@ function Read-YesNo([string]$prompt, [bool]$default) {
 # Asks for IP, mask, gateway and MAC. Returns them, or $null if the user does not confirm.
 function Read-NetSettings {
     while ($true) {
-        $ip = ConvertTo-IpBytes (Read-Host '  IP address, e.g. 10.1.20.31')
-        if ($ip -and ($ip -join '.') -ne '0.0.0.0' -and ($ip -join '.') -ne '255.255.255.255') { break }
-        Write-Host '  Not a valid IP address' -ForegroundColor Yellow
-    }
-    while ($true) {
-        $mask = ConvertTo-IpBytes (Read-Default '  Subnet mask' '255.255.255.0')
-        $bits = if ($mask) { ($mask | ForEach-Object { [Convert]::ToString($_, 2).PadLeft(8, '0') }) -join '' } else { '' }
-        if ($bits -match '^1+0*$') { break }
-        Write-Host '  Not a valid subnet mask, e.g. 255.255.255.0' -ForegroundColor Yellow
+        while ($true) {
+            $ip = ConvertTo-IpBytes (Read-Host '  IP address, e.g. 10.1.20.31')
+            if ($ip -and ($ip -join '.') -ne '0.0.0.0' -and ($ip -join '.') -ne '255.255.255.255') { break }
+            Write-Host '  Not a valid IP address' -ForegroundColor Yellow
+        }
+        while ($true) {
+            $mask = ConvertTo-IpBytes (Read-Default '  Subnet mask' '255.255.255.0')
+            $bits = if ($mask) { ($mask | ForEach-Object { [Convert]::ToString($_, 2).PadLeft(8, '0') }) -join '' } else { '' }
+            if ($bits -match '^1+0*$') { break }
+            Write-Host '  Not a valid subnet mask, e.g. 255.255.255.0' -ForegroundColor Yellow
+        }
+        # host part all zeros or all ones: the subnet's own address or its broadcast address
+        $hostPart = (@(0..3 | ForEach-Object { $ip[$_] -band (255 -bxor $mask[$_]) })) -join '.'
+        $hostMax = (@(0..3 | ForEach-Object { 255 -bxor $mask[$_] })) -join '.'
+        if ($mask[3] -ge 254 -or ($hostPart -ne '0.0.0.0' -and $hostPart -ne $hostMax)) { break }
+        Write-Host "  $($ip -join '.') is the subnet's own address or its broadcast address, not a device address." -ForegroundColor Yellow
     }
     $net = @(0..3 | ForEach-Object { $ip[$_] -band $mask[$_] })
     $net[3] = [Math]::Min($net[3] + 1, 255)
@@ -135,6 +157,9 @@ function Read-NetSettings {
         if ($gw) { break }
         Write-Host '  Not a valid IP address' -ForegroundColor Yellow
     }
+    $gwNet = (@(0..3 | ForEach-Object { $gw[$_] -band $mask[$_] })) -join '.'
+    $ipNet = (@(0..3 | ForEach-Object { $ip[$_] -band $mask[$_] })) -join '.'
+    if ($gwNet -ne $ipNet) { Write-Host "  Note: gateway $($gw -join '.') is outside the box's subnet." -ForegroundColor Yellow }
     while ($true) {
         $m = Read-Host "  MAC address (Enter = automatic: the box's own unique 02:... address)"
         if ([string]::IsNullOrWhiteSpace($m)) { $mac = $null; $macText = 'automatic'; break }
@@ -156,36 +181,17 @@ function Read-NetSettings {
     return @{ Ip = $ip; Mask = $mask; Gw = $gw; Mac = $mac; Text = "$($ip -join '.') (MAC $macText)" }
 }
 
-# Writes a copy of the .uf2 with one more block that holds the settings. Returns the copy's path.
+# Writes a copy of the .uf2 with the settings filled into its settings page. Returns the copy's path.
 function New-SettingsUf2([string]$path, $s) {
-    $in = [IO.File]::ReadAllBytes($path)
-    $n = $in.Length / 512
-    $out = New-Object byte[] ($in.Length + 512)
-    [Array]::Copy($in, $out, $in.Length)
-    $put = { param($at, [uint32]$v) [Array]::Copy([BitConverter]::GetBytes($v), 0, $out, $at, 4) }
-    $hex = { param($h) [Convert]::ToUInt32($h, 16) }
-
-    # every block carries the total block count: one more now
-    for ($k = 0; $k -lt $n; $k++) { & $put ($k * 512 + 24) ($n + 1) }
-
-    $ee = New-Object byte[] 256
-    for ($i = 0; $i -lt 256; $i++) { $ee[$i] = 255 }
-    if ($s.Mac) { for ($i = 0; $i -lt 6; $i++) { $ee[$i] = $s.Mac[$i] } }
-    for ($i = 0; $i -lt 4; $i++) { $ee[6 + $i] = $s.Ip[$i] }
-    $cfg = @(0x52, 0x43, 0x46, 0x47, 1) + $s.Mask + $s.Gw + @(8, 8, 8, 8) + @(0xB8, 0x22)   # "RCFG", v1, ..., port 8888
-    for ($i = 0; $i -lt $cfg.Count; $i++) { $ee[16 + $i] = $cfg[$i] }
-
-    $o = $n * 512
-    & $put $o        (& $hex '0A324655')     # UF2 magic
-    & $put ($o + 4)  (& $hex '9E5D5157')
-    & $put ($o + 8)  (& $hex '00002000')     # flags: family ID present
-    & $put ($o + 12) (& $hex '101FF000')     # target address: the EEPROM sector
-    & $put ($o + 16) 256                     # payload size
-    & $put ($o + 20) $n                      # block number
-    & $put ($o + 24) ($n + 1)                # total blocks
-    & $put ($o + 28) (& $hex 'E48BFF56')     # family: RP2040
-    [Array]::Copy($ee, 0, $out, $o + 32, 256)
-    & $put ($o + 508) (& $hex '0AB16F30')    # final magic
+    $out = [IO.File]::ReadAllBytes($path)
+    $o = Find-SettingsBlock $out
+    # a random id, so the box takes these settings over once, and again only after another flashing
+    $id = New-Object byte[] 4
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    do { $rng.GetBytes($id); $idText = [BitConverter]::ToString($id) } while ($idText -eq '00-00-00-00' -or $idText -eq 'FF-FF-FF-FF')
+    $mac = if ($s.Mac) { $s.Mac } else { @(255, 255, 255, 255, 255, 255) }   # all FF = automatic
+    $page = @([int]$id[0], [int]$id[1], [int]$id[2], [int]$id[3]) + $mac + $s.Ip + $s.Mask + $s.Gw + @(0xB8, 0x22)   # ..., port 8888
+    for ($i = 0; $i -lt $page.Count; $i++) { $out[$o + 32 + 16 + $i] = $page[$i] }
 
     $tmp = Join-Path $env:TEMP ([IO.Path]::GetFileNameWithoutExtension($path) + '-with-settings.uf2')
     [IO.File]::WriteAllBytes($tmp, $out)
@@ -215,10 +221,16 @@ Write-Host "Image: $leaf"
 Write-Host "For:   $($want.Board), $chip"
 
 $settings = $null
-if ($chip -eq 'RP2040') {
+$canSet = ($chip -eq 'RP2040') -and ((Find-SettingsBlock ([IO.File]::ReadAllBytes($Uf2))) -ge 0)
+if ($chip -eq 'RP2040' -and -not $canSet) {
+    Write-Host ''
+    Write-Host "This firmware is older than 2.0.2, so it can't take network settings while flashing."
+    Write-Host 'Set them afterwards with setup_box.cmd (a new box starts on 192.168.0.250).'
+}
+if ($canSet) {
     Write-Host ''
     Write-Host 'The box can get its IP address, subnet mask, gateway and MAC in the same step.'
-    Write-Host 'If you do, they replace the settings already stored on the box, and its saved relay states (all off).'
+    Write-Host 'If you do, they replace the network settings stored on the box. Its relay states are kept.'
     Write-Host 'If you do not, the box keeps its settings (a new box starts on 192.168.0.250).'
     while (Read-YesNo 'Set them now?' $false) {
         $settings = Read-NetSettings

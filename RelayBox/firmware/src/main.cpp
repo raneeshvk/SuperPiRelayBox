@@ -304,6 +304,8 @@ void setup()
   pinMode(LED_BUILTIN, OUTPUT);
 
   configLoad(cfg);
+  if (configApplyUsbSettings(cfg))
+    Serial.println("Network settings from USB flashing applied");
   for (int i = 0; i < 4; i++)
     relays[i] = relaysSaved[i] = EEPROM.read(EEPROM_PINSTATE_ADDR + i);
 

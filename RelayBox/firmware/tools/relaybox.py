@@ -364,6 +364,9 @@ def main():
 
     if a.target == "find":
         return find(a.port)
+    if a.target.lower() in ("version", "info", "set", "reboot", "flash", "test"):
+        ap.error("put the box's IP (or MAC) first, e.g.: relaybox.py 192.168.10.100 %s   "
+                 "(relaybox.py find lists the boxes)" % a.target.lower())
     if not a.command:
         ap.error("missing command")
     hosts = expand(a.target)

@@ -20,6 +20,69 @@ static bool validIp(const uint8_t *ip)
   return !allZero && !allFF;
 }
 
+// locally administered address from the flash chip's unique ID: different on every box
+static void macFromUniqueId(uint8_t *mac)
+{
+  pico_unique_board_id_t id;
+  pico_get_unique_board_id(&id);
+  mac[0] = 0x02;
+  memcpy(mac + 1, id.id + 3, 5);
+}
+
+// ---- settings written with the firmware over USB --------------------------------------------------------
+// One whole 256-byte page, 256-byte aligned, so it is exactly one UF2 block. As built it holds only the
+// marker (id 0 = no settings). flash_usb.py / flash_usb.ps1 find the block that starts with the marker and
+// fill in the rest. Being part of the firmware image, the page is erased and written by the bootloader
+// like the rest of the image. (A block aimed straight at the EEPROM sector is not erased first, so it
+// mixed bits with whatever was stored there.)
+struct __attribute__((packed)) UsbSettings
+{
+  char marker[16];  // "RelayBoxSettings", without a terminating 0
+  uint32_t id;      // 0 = none; otherwise a random number, different for each flashing
+  uint8_t mac[6];   // all FF = automatic: the MAC made from the Pico's unique ID
+  uint8_t ip[4];
+  uint8_t netmask[4];
+  uint8_t gateway[4];
+  uint16_t udpPort;
+};
+static_assert(sizeof(UsbSettings) == 40, "flash_usb.py and flash_usb.ps1 depend on this layout");
+
+union UsbSettingsPage
+{
+  UsbSettings s;
+  uint8_t raw[256];
+};
+
+// volatile: the compiler must read the page from flash, not use the values it was built with
+__attribute__((used, aligned(256), section(".rodata.usbsettings"))) static const volatile UsbSettingsPage usbSettings = {
+    {{'R', 'e', 'l', 'a', 'y', 'B', 'o', 'x', 'S', 'e', 't', 't', 'i', 'n', 'g', 's'}, 0, {}, {}, {}, {}, 0}};
+
+bool configApplyUsbSettings(DeviceConfig &cfg)
+{
+  UsbSettings s;
+  uint8_t *p = (uint8_t *)&s;
+  for (size_t i = 0; i < sizeof(s); i++)
+    p[i] = usbSettings.raw[i];
+  if (s.id == 0 || s.id == 0xFFFFFFFF)
+    return false;
+  uint32_t applied = 0xFFFFFFFF;
+  EEPROM.get(EEPROM_USBSETTINGS_ID_ADDR, applied);
+  if (applied == s.id || !validIp(s.ip))
+    return false;
+
+  if (validMac(s.mac))
+    memcpy(cfg.mac, s.mac, 6);
+  else
+    macFromUniqueId(cfg.mac); // "automatic", even if an earlier MAC was stored
+  memcpy(cfg.ip, s.ip, 4);
+  memcpy(cfg.net.netmask, s.netmask, 4);
+  memcpy(cfg.net.gateway, s.gateway, 4);
+  cfg.net.udpPort = (s.udpPort == 0 || s.udpPort == 0xFFFF) ? 8888 : s.udpPort;
+  EEPROM.put(EEPROM_USBSETTINGS_ID_ADDR, s.id);
+  configSave(cfg); // commits the id too
+  return true;
+}
+
 void configLoad(DeviceConfig &cfg)
 {
   for (int i = 0; i < 6; i++)
@@ -43,13 +106,7 @@ void configLoad(DeviceConfig &cfg)
     cfg.net.udpPort = 8888;
 
   if (!validMac(cfg.mac))
-  {
-    // locally administered address from the flash chip's unique ID: different on every box
-    pico_unique_board_id_t id;
-    pico_get_unique_board_id(&id);
-    cfg.mac[0] = 0x02;
-    memcpy(cfg.mac + 1, id.id + 3, 5);
-  }
+    macFromUniqueId(cfg.mac);
   if (!validIp(cfg.ip))
   {
     const uint8_t ip[4] = {192, 168, 0, 250};

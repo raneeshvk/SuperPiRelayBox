@@ -37,13 +37,14 @@ UF2_MAGIC = (0x0A324655, 0x9E5D5157, 0x0AB16F30)
 FAMILY_RP2040 = 0xE48BFF56
 FAMILIES_RP2350 = (0xE48BFF59, 0xE48BFF5A, 0xE48BFF5B)
 
-# The RelayBox keeps its settings in a 256-byte EEPROM image at the start of the last 4 KB flash sector
-# (_EEPROM_start = 0x101FF000 in the RelayBox build). Layout (RelayBox/firmware/src/config.h):
-#   0..5 MAC (all FF = make one from the Pico's unique ID)   6..9 IP   10..13 relay states (FF = all off)
-#   16.. "RCFG" magic, version 1, mask[4], gateway[4], dns[4], UDP port (little-endian)
-# The bootloader erases the whole sector before writing the block, so anything else stored there goes.
-EEPROM_ADDR = 0x101FF000
-NETCFG_MAGIC = 0x47464352
+# RelayBox firmware 2.0.2 and later carries a settings page inside its image: one 256-byte UF2 block that
+# starts with SETTINGS_MARKER (UsbSettings in RelayBox/firmware/src/config.cpp). The tool fills it in:
+#   0..15 marker   16..19 id (random, 0 = none)   20..25 MAC (all FF = automatic)   26..29 IP
+#   30..33 mask    34..37 gateway                 38..39 UDP port (little-endian)
+# At its next start the box copies them into its stored settings, once per id. Being part of the image,
+# the page is erased and written like the rest of it. (Earlier tools added a block aimed straight at the
+# stored settings; the bootloader does not erase that sector, so the new bits mixed with the old ones.)
+SETTINGS_MARKER = b"RelayBoxSettings"
 UDP_PORT = 8888
 
 
@@ -85,21 +86,24 @@ def uf2_chip(data):
                      % ", ".join("%08X" % f for f in sorted(families)))
 
 
+def settings_block(data):
+    """Byte offset of the UF2 block that holds the firmware's settings page, or None (firmware before 2.0.2)."""
+    found = [o for o in range(0, len(data), 512)
+             if struct.unpack_from("<I", data, o + 16)[0] == 256 and data[o + 32:o + 48] == SETTINGS_MARKER]
+    return found[0] if len(found) == 1 else None
+
+
 def with_settings(data, s):
-    """The image plus one block that writes the settings into the RelayBox's EEPROM sector."""
-    n = len(data) // 512
+    """A copy of the image with the settings filled into its settings page."""
+    o = settings_block(data)
+    sid = 0
+    while sid in (0, 0xFFFFFFFF):
+        sid = struct.unpack("<I", os.urandom(4))[0]
+    page = SETTINGS_MARKER + struct.pack("<I6s4s4s4sH", sid, bytes(s["mac"]) if s["mac"] else b"\xff" * 6,
+                                         bytes(s["ip"]), bytes(s["mask"]), bytes(s["gw"]), UDP_PORT)
     out = bytearray(data)
-    for k in range(n):  # every block carries the total block count: one more now
-        struct.pack_into("<I", out, k * 512 + 24, n + 1)
-    ee = bytearray(b"\xff" * 256)
-    if s["mac"]:
-        ee[0:6] = bytes(s["mac"])
-    ee[6:10] = bytes(s["ip"])
-    ee[16:35] = struct.pack("<IB4s4s4sH", NETCFG_MAGIC, 1, bytes(s["mask"]), bytes(s["gw"]), bytes([8, 8, 8, 8]),
-                            UDP_PORT)
-    block = struct.pack("<8I", UF2_MAGIC[0], UF2_MAGIC[1], 0x2000, EEPROM_ADDR, 256, n, n + 1, FAMILY_RP2040)
-    block += bytes(ee) + bytes(476 - 256) + struct.pack("<I", UF2_MAGIC[2])
-    return bytes(out) + block
+    out[o + 32:o + 32 + len(page)] = page
+    return bytes(out)
 
 
 # ---- settings -------------------------------------------------------------------------------------
@@ -143,6 +147,20 @@ def first_host(ip, mask):
     return net
 
 
+def host_problem(ip, mask):
+    """Why ip can't be a device address in its subnet, or None."""
+    host = [a & (255 ^ m) for a, m in zip(ip, mask)]
+    if mask[3] < 254 and host == [0] * 4:
+        return "%s is the subnet's own address, not a device address" % ip_text(ip)
+    if mask[3] < 254 and host == [255 ^ m for m in mask]:
+        return "%s is the subnet's broadcast address, not a device address" % ip_text(ip)
+    return None
+
+
+def same_subnet(a, b, mask):
+    return all((x & m) == (y & m) for x, y, m in zip(a, b, mask))
+
+
 def settings_from_args(a):
     ip = parse_ip(a.ip)
     if not ip or ip in ([0] * 4, [255] * 4):
@@ -150,9 +168,13 @@ def settings_from_args(a):
     mask = parse_mask(a.mask)
     if not mask:
         fail("--mask %s is not a valid subnet mask" % a.mask)
+    if host_problem(ip, mask):
+        fail(host_problem(ip, mask))
     gw = parse_ip(a.gw) if a.gw else first_host(ip, mask)
     if not gw:
         fail("--gw %s is not a valid IP address" % a.gw)
+    if not same_subnet(gw, ip, mask):
+        print("Note: gateway %s is outside the box's subnet." % ip_text(gw))
     mac = None
     if a.mac and a.mac.lower() != "auto":
         mac = parse_mac(a.mac)
@@ -174,20 +196,26 @@ def yes_no(prompt, default):
 def read_settings():
     """Asks for IP, mask, gateway and MAC. Returns them, or None if the user does not confirm."""
     while True:
-        ip = parse_ip(ask("  IP address, e.g. 10.1.20.31"))
-        if ip and ip not in ([0] * 4, [255] * 4):
+        while True:
+            ip = parse_ip(ask("  IP address, e.g. 10.1.20.31"))
+            if ip and ip not in ([0] * 4, [255] * 4):
+                break
+            print("  Not a valid IP address")
+        while True:
+            mask = parse_mask(ask("  Subnet mask", "255.255.255.0"))
+            if mask:
+                break
+            print("  Not a valid subnet mask, e.g. 255.255.255.0")
+        if not host_problem(ip, mask):
             break
-        print("  Not a valid IP address")
-    while True:
-        mask = parse_mask(ask("  Subnet mask", "255.255.255.0"))
-        if mask:
-            break
-        print("  Not a valid subnet mask, e.g. 255.255.255.0")
+        print("  " + host_problem(ip, mask))
     while True:
         gw = parse_ip(ask("  Gateway", ip_text(first_host(ip, mask))))
         if gw:
             break
         print("  Not a valid IP address")
+    if not same_subnet(gw, ip, mask):
+        print("  Note: gateway %s is outside the box's subnet." % ip_text(gw))
     while True:
         m = input("  MAC address (Enter = automatic: the box's own unique 02:... address): ").strip()
         if not m:
@@ -332,15 +360,21 @@ def main():
     print("\nImage: %s\nFor:   %s, %s" % (leaf, want["board"], chip))
 
     settings = None
+    can_set = chip == "RP2040" and settings_block(data) is not None
     if a.ip:
         if chip != "RP2040":
             fail("--ip and the other settings are for RelayBox images only")
+        if not can_set:
+            fail("%s can't carry network settings: that needs RelayBox firmware 2.0.2 or later. Flash it "
+                 "without --ip, then set the address with relaybox.py ... set" % leaf)
         settings = settings_from_args(a)
         print(describe(settings))
-    elif chip == "RP2040" and not a.save:
+    elif chip == "RP2040" and not can_set:
+        print("\nThis firmware is older than 2.0.2, so it can't take network settings while flashing.")
+        print("Set them afterwards with relaybox.py find / set (a new box starts on 192.168.0.250).")
+    elif can_set and not a.save:
         print("\nThe box can get its IP address, subnet mask, gateway and MAC in the same step.")
-        print("If you do, they replace the settings already stored on the box, and its saved relay states "
-              "(all off).")
+        print("If you do, they replace the network settings stored on the box. Its relay states are kept.")
         print("If you do not, the box keeps its settings (a new box starts on 192.168.0.250).")
         while yes_no("Set them now?", False):
             settings = read_settings()
