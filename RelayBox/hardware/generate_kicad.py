@@ -379,7 +379,7 @@ def main():
     for ref, (mx, my), addr, bits in (("U2", (162.56, 76.2), "0x27", "A2 A1 A0 = 1 1 1 (all open)"),
                                       ("U3", (162.56, 182.88), "0x26", "A2 A1 A0 = 1 1 0 (A0 shorted)")):
         u = S1.place("MCP", ref, mx, my, value=f"MCP23017_Board @{addr}")
-        S1.stub_power(u["VCC"], "+3V3", "U")
+        S1.stub_power(u["VCC"], "+5V", "U")
         S1.stub_power(u["GND"], "GND", "D")
         S1.stub_label(u["SDA"], "I2C_SDA", "L")
         S1.stub_label(u["SCL"], "I2C_SCL", "L")
@@ -426,10 +426,12 @@ def main():
     S1.text("NOTES", 20.32, 233.68, size=1.778, bold=True)
     S1.text("1. Relay inputs are ACTIVE-LOW: write 0 to energise a relay. Set all GPIOs HIGH before switching them to\n"
             "   outputs so relays stay off at power-up.\n"
-            "2. U2/U3 run from +3V3 (U1 pin 36). The relay boards (VCC and JD-VCC) run from +5V (J1). An MCP HIGH output\n"
-            "   (3.3 V) leaves only 1.7 V across the relay input LEDs, so the relay stays off.\n"
+            "2. U2/U3 run from +5V (J1), like the relay boards (VCC and JD-VCC), so an MCP HIGH output (5 V) fully\n"
+            "   releases a relay. As built in every box since 2022. (On +3V3 the relays did not switch.)\n"
             "3. All 32 coils on at once draw about 2.4 A. +5V total about 2.6 A of the 3 A from J1.\n"
-            "4. The I2C bus is 3.3 V throughout. SDA/SCL pull-ups go to +3V3 only. Each MCP sinks at most about 29 mA.\n"
+            "4. I2C: the MCP boards pull SDA/SCL up to their VCC (10k each), so the bus idles at 5 V into U1 GP4/GP5.\n"
+            "   Proven in service, but the RP2040 is not rated for 5 V inputs: a 3.3/5 V I2C level shifter (e.g. PCA9306)\n"
+            "   would put it within spec. Each MCP sinks at most about 29 mA.\n"
             "5. Address pads A0-A2 read 1 when open and 0 when shorted (base 0x20).\n"
             "6. R1-R32 = Relay 1-32 (output relay numbers, not resistors). NC contacts are not used.\n"
             "7. Footprints: U1 = RaspberryPi_Pico_Common_THT, J1 = BarrelJack_Horizontal. U2/U3, K1-K4 and J2 use\n"
@@ -482,7 +484,7 @@ def main():
 
     write_sch(f"{PROJECT}.kicad_sch", ROOT_UUID, S1, "SuperPi Relay Box - 32-Channel Ethernet Relay Controller",
               "Sheet 1: controller, I/O expanders, relay modules",
-              "W5100S-EVB-Pico, 2x MCP23017 (3.3 V), 4x 8-ch relay", True)
+              "W5100S-EVB-Pico, 2x MCP23017 (5 V), 4x 8-ch relay", True)
     write_sch("relay_outputs.kicad_sch", SUB_FILE_UUID, S2, "SuperPi Relay Box - Relay Outputs",
               "Sheet 2: relay contacts to J2 (DRC16 70P)", "", False)
 

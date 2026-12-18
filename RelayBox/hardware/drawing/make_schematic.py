@@ -144,7 +144,7 @@ def title_block(doc, sheet):
     T(TX0 + 2, 43.3, "SuperPi Relay Box", 3.2, C_TXT, weight="bold")
     T(TX0 + 2, 37.5, "TITLE", 1.4, C_FRAME)
     T(TX0 + 2, 33.0, "32-Channel Ethernet Relay Controller", 2.6, C_TXT, weight="bold")
-    T(TX0 + 2, 28.6, "W5100S-EVB-Pico  ·  2× MCP23017 (3.3 V)  ·  4× 8-Ch Relay", 1.8, C_TXT)
+    T(TX0 + 2, 28.6, "W5100S-EVB-Pico  ·  2× MCP23017 (5 V)  ·  4× 8-Ch Relay", 1.8, C_TXT)
     T(TX0 + 2, 24.3, "DOCUMENT", 1.4, C_FRAME); T(TX0 + 2, 20.6, doc, 1.9, C_TXT)
     T(358, 24.3, "DATE", 1.4, C_FRAME); T(358, 20.6, "2026-11-26", 1.9, C_TXT)
     T(TX0 + 2, 16.3, "SIZE", 1.4, C_FRAME); T(TX0 + 2, 12.6, "A3", 2.0, C_TXT, weight="bold")
@@ -226,7 +226,7 @@ def mcp(refdes, ka, kb, addr, a_bits, src, vcc_y, sda_y, scl_y, gnd_y, rev_a=Fal
     T(MX1 + 18, rows_a[0] + 2.2, f"→ {ka} IN1…IN8", 1.6, C_NOTE, "center", "bottom", style="italic")
     T(MX1 + 18, rows_b[0] + 2.2, f"→ {kb} IN1…IN8", 1.6, C_NOTE, "center", "bottom", style="italic")
     ev = pin(MX0, vcc_y, "L", "VCC")
-    pwr(*ev, "+3V3")
+    pwr(*ev, "+5V")
     es = pin(MX0, sda_y, "L", "SDA")
     ec = pin(MX0, scl_y, "L", "SCL")
     eg = pin(MX0, gnd_y, "L", "GND")
@@ -272,7 +272,7 @@ T(108, 160, "5 V in via VBUS (as built)", 1.5, C_NOTE, "left", style="italic")
 # GND
 wire(p_gnd, (96, 106)); gnd(96, 106)
 
-# ---- I2C bus (3.3 V) -------------------------------------------------------
+# ---- I2C bus (pulled up to 5 V by the MCP boards) -------------------------------------------------------
 SDA_X, SCL_X = 140.0, 146.0
 wire(p_sda, (SDA_X, p_sda[1])); wire(p_scl, (SCL_X, p_scl[1]))
 wire((SDA_X, bot_sda[1]), (SDA_X, top_sda[1]))
@@ -282,9 +282,9 @@ wire((SCL_X, top_scl[1]), top_scl); wire((SCL_X, bot_scl[1]), bot_scl)
 dot(SDA_X, p_sda[1]); dot(SCL_X, p_scl[1])
 T(116, p_sda[1] + 0.8, "I2C_SDA", 1.7, C_WIRE, "center", "bottom", weight="bold")
 T(116, p_scl[1] - 0.8, "I2C_SCL", 1.7, C_WIRE, "center", "top", weight="bold")
-T(SDA_X - 1, 190, "I2C_SDA (3.3 V)", 1.6, C_WIRE, "center", rot=90, weight="bold")
-T(SCL_X + 1.6, 190, "I2C_SCL (3.3 V)", 1.6, C_WIRE, "center", rot=90, weight="bold")
-T(116, 100, "I²C0 · 100/400 kHz · 3.3 V logic", 1.6, C_NOTE, "center", style="italic")
+T(SDA_X - 1, 190, "I2C_SDA (5 V pull-ups on U2/U3)", 1.6, C_WIRE, "center", rot=90, weight="bold")
+T(SCL_X + 1.6, 190, "I2C_SCL", 1.6, C_WIRE, "center", rot=90, weight="bold")
+T(116, 100, "I²C0 · 100/400 kHz · pulled up to 5 V by U2/U3", 1.6, C_NOTE, "center", style="italic")
 
 # ---- J1 DC power input ------------------------------------------------------
 JX0, JX1, JY0, JY1 = 28.0, 46.0, 244.0, 266.0
@@ -299,7 +299,7 @@ T(54, 238, "5 V / 3 A regulated supply (centre +)", 1.6, C_NOTE, "left", style="
 
 # ---- notes ------------------------------------------------------------------
 NX0, NY1 = 313.0, 283.0
-ax.add_patch(Rectangle((NX0 - 3, 183), 98, NY1 - 180, fc="none", ec="#7F7F7F", lw=0.5))
+ax.add_patch(Rectangle((NX0 - 3, 169), 98, NY1 - 166, fc="none", ec="#7F7F7F", lw=0.5))
 T(NX0, NY1 - 2, "CHANNEL MAP  (firmware reference)", 2.1, C_TXT, "left", "top", weight="bold")
 rows_tbl = [("Board", "Relay (CH1→8)", "Exp.", "Addr", "Port (CH1 → CH8)"),
             ("K1", "R8 → R1", "U2", "0x27", "GPA7 → GPA0 *"),
@@ -321,11 +321,14 @@ notes = [
     "NOTES",
     "1. Relay inputs are ACTIVE-LOW: write 0 to energise a relay. Set all GPIOs",
     "   HIGH before switching them to outputs so relays stay off at power-up.",
-    "2. U2/U3 run from +3V3 (U1 pin 36, 3V3 OUT). The relay boards (VCC and",
-    "   JD-VCC) run from +5V (J1). An MCP HIGH output (3.3 V) leaves only",
-    "   1.7 V across the relay input LEDs, so the relay stays off.",
+    "2. U2/U3 run from +5V (J1), like the relay boards (VCC and JD-VCC), so",
+    "   an MCP HIGH output (5 V) fully releases a relay. As built in every",
+    "   box since 2022. (On +3V3 the relays did not switch.)",
     "3. All 32 coils on at once draw about 2.4 A. J1 is 5 V / 3 A.",
-    "4. The I²C bus is 3.3 V throughout. SDA/SCL pull-ups go to +3V3 only.",
+    "4. I²C: the MCP boards pull SDA/SCL up to their VCC (10k), so the bus",
+    "   idles at 5 V into U1 GP4/GP5. Proven in service; the RP2040 is not",
+    "   rated for 5 V inputs, so a 3.3/5 V I²C level shifter would put it",
+    "   within spec.",
     "   Each MCP sinks ≤ 16 × 1.8 mA ≈ 29 mA from the relay inputs, which is",
     "   within its limits (25 mA per pin, 150 mA total).",
     "5. All GND nets are common (J1−, U1 pin 38, U2, U3, K1–K4 GND).",
@@ -347,7 +350,8 @@ pb = [("Rail", "Source", "Loads", "Max"),
       ("+5V", "J1 (5 V / 3 A)", "32 relay coils ≈ 75 mA ea.", "≈ 2.4 A"),
       ("", "", "U1 via VBUS (pin 40)", "≈ 0.15 A"),
       ("", "", "32 relay opto inputs", "≈ 0.06 A"),
-      ("+3V3", "U1 3V3(OUT), ≤ 300 mA", "U2 + U3", "≈ 2 mA"),
+      ("", "", "U2 + U3", "≈ 2 mA"),
+      ("+3V3", "U1 3V3(OUT), ≤ 300 mA", "U1 on-board only", "—"),
       ("GND", "common", "all modules", "—")]
 pcx = [PX0, PX0 + 13, PX0 + 50, PX0 + 88]
 for r, row in enumerate(pb):
