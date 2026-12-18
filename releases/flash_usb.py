@@ -4,10 +4,10 @@ IP address, subnet mask, gateway and MAC in the same step. The Linux counterpart
 Python 3 only, no packages.
 
   ./flash_usb.py                        pick a .uf2 from this folder, then follow the prompts
-  ./flash_usb.py RelayBox-2.0.1.uf2     flash that file (asks whether to set IP and MAC)
-  ./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 [--mask 255.255.255.0] [--gw 10.1.20.1] [--mac 02:...]
+  ./flash_usb.py RelayBox-2.0.2.uf2     flash that file (asks whether to set IP and MAC)
+  ./flash_usb.py RelayBox-2.0.2.uf2 --ip 10.1.20.31 [--mask 255.255.255.0] [--gw 10.1.20.1] [--mac 02:...]
                                         flash it with these settings, without asking for them
-  ./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 --save box31.uf2
+  ./flash_usb.py RelayBox-2.0.2.uf2 --ip 10.1.20.31 --save box31.uf2
                                         only write the image with the settings to a file, to copy by hand
 
 The board is restarted into its USB bootloader through its USB serial port (/dev/ttyACM*, which needs the

@@ -7,10 +7,6 @@ listed, by `make_release.sh`.
 |---|---|---|---|---|
 | `RelayBox-2.0.2.uf2` | RelayBox (Pico + W5100S) | 2.0.2 | `b677ee2` | First install over USB: see below |
 | `RelayBox-2.0.2.bin` | RelayBox | 2.0.2 | `b677ee2` | Over Ethernet: `python3 ../RelayBox/firmware/tools/relaybox.py <IPs> flash RelayBox-2.0.2.bin` |
-| `RelayBox-2.0.1.uf2` | RelayBox (Pico + W5100S) | 2.0.1 | `6b29c72` | First install over USB: see below |
-| `RelayBox-2.0.1.bin` | RelayBox | 2.0.1 | `6b29c72` | Over Ethernet: `python3 ../RelayBox/firmware/tools/relaybox.py <IPs> flash RelayBox-2.0.1.bin` |
-| `RelayBox-2.0.0.uf2` | RelayBox (Pico + W5100S) | 2.0.0 | `fd009e4` | First install over USB: see below |
-| `RelayBox-2.0.0.bin` | RelayBox | 2.0.0 | `fd009e4` | Over Ethernet: `python3 ../RelayBox/firmware/tools/relaybox.py <IPs> flash RelayBox-2.0.0.bin` |
 | `RelayBoxTester-1.0.0.uf2` | RelayBox Tester (RP2350-ETH) | 1.0.0 | `fd009e4` | Over USB: see below |
 
 Check a download with `sha256sum -c SHA256SUMS` (Linux/macOS) or `certutil -hashfile <file> SHA256`
@@ -50,10 +46,10 @@ same checks, and can write a RelayBox's IP, mask, gateway and MAC in the same st
 
 ```
 ./flash_usb.py                                    # pick a .uf2 from this folder, then follow the prompts
-./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 # with settings, without asking for them
+./flash_usb.py RelayBox-2.0.2.uf2 --ip 10.1.20.31 # with settings, without asking for them
                                                   # (--mask, default 255.255.255.0; --gw, default the
                                                   #  subnet's first address; --mac, default automatic)
-./flash_usb.py RelayBox-2.0.1.uf2 --ip 10.1.20.31 --save box31.uf2   # only write the image to a file
+./flash_usb.py RelayBox-2.0.2.uf2 --ip 10.1.20.31 --save box31.uf2   # only write the image to a file
 ```
 
 - Restarting the board without the button needs access to its USB serial port (`/dev/ttyACM*`). Join the
@@ -108,4 +104,5 @@ address in the box's subnet. On Linux: `relaybox.py <IP> test`. Details are in
    version, or to build from uncommitted source.
 3. Add a line to the table above with the commit it printed, then commit this folder.
 
-Older releases stay here, so a box can always be put back on a known version.
+Only the current release of each firmware is kept here. Older ones are in the git history, for example
+`git show 0ca6464:releases/RelayBox-2.0.1.uf2 > RelayBox-2.0.1.uf2`.
