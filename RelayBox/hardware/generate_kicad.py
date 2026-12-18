@@ -230,7 +230,6 @@ def power_up(name):
 
 
 SYMS["+5V"] = power_up("+5V")
-SYMS["+3V3"] = power_up("+3V3")
 s = Sym("GND", "#PWR", "GND", "Power symbol: ground.", power=True, hide_pin_numbers=True,
         ref_at=(0, -6.35), val_at=(0, -3.81))
 s.poly([(0, 0), (0, -1.27), (1.27, -1.27), (0, -2.54), (-1.27, -1.27), (0, -1.27)])
@@ -357,13 +356,11 @@ def main():
     u1 = S1.place("Pico", "U1", UX, UY)
     S1.stub_label(u1["GP4"], "I2C_SDA", "L")
     S1.stub_label(u1["GP5"], "I2C_SCL", "L")
-    # +5V -> VBUS (as built); VSYS left open (fed on-module from VBUS)
+    # +5V -> VBUS (as built); VSYS left open (fed on-module from VBUS); 3V3(OUT) unused (U2/U3 run from +5V)
     vb = u1["VBUS"]
     S1.wire(vb, (104.14, vb[1])); S1.power("+5V", 104.14, vb[1])
     S1.nc(u1["VSYS"])
-    # 3V3(OUT) -> +3V3 (+ PWR_FLAG not needed: power_out pin drives the net)
-    p3 = u1["3V3(OUT)"]
-    S1.wire(p3, (111.76, p3[1])); S1.power("+3V3", 111.76, p3[1])
+    S1.nc(u1["3V3(OUT)"])
     S1.stub_power(u1["38"], "GND", "D")
     S1.stub_power(u1["33"], "GND", "D")
     for nm in ["GP0", "GP1", "GP2", "GP3", "GP6", "GP7", "GP8", "GP9", "GP10", "GP11", "GP12", "GP13", "GP14",
@@ -427,7 +424,7 @@ def main():
     S1.text("1. Relay inputs are ACTIVE-LOW: write 0 to energise a relay. Set all GPIOs HIGH before switching them to\n"
             "   outputs so relays stay off at power-up.\n"
             "2. U2/U3 run from +5V (J1), like the relay boards (VCC and JD-VCC), so an MCP HIGH output (5 V) fully\n"
-            "   releases a relay. As built in every box since 2022. (On +3V3 the relays did not switch.)\n"
+            "   releases a relay. As built in every box since 2022. (On the Pico's 3.3 V output the relays did not switch.)\n"
             "3. All 32 coils on at once draw about 2.4 A. +5V total about 2.6 A of the 3 A from J1.\n"
             "4. I2C: the MCP boards pull SDA/SCL up to their VCC (10k each), so the bus idles at 5 V into U1 GP4/GP5.\n"
             "   Proven in service, but the RP2040 is not rated for 5 V inputs: a 3.3/5 V I2C level shifter (e.g. PCA9306)\n"

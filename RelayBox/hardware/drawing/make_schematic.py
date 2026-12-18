@@ -254,8 +254,6 @@ T((UX0 + UX1) / 2, 138, "W5100S-EVB-Pico", 1.9, C_TXT, "center")
 T((UX0 + UX1) / 2, 134.5, "GP16–GP21: SPI0 to W5100S", 1.5, "#555555", "center")
 T((UX0 + UX1) / 2, 132, "(on-board, not available)", 1.5, "#555555", "center")
 p_vbus = pin(UX1, 160, "R", "VBUS", 40)
-p_vsys = pin(UX1, 154, "R", "VSYS", 39)
-p_3v3 = pin(UX1, 148, "R", "3V3(OUT)", 36)
 p_sda = pin(UX1, 125, "R", "GP4 / I2C0 SDA", 6)
 p_scl = pin(UX1, 120, "R", "GP5 / I2C0 SCL", 7)
 p_gnd = pin(UX1, 106, "R", "GND", 38)
@@ -263,9 +261,6 @@ p_eth = pin(UX0, 156, "L", "RJ45")
 p_usb = pin(UX0, 110, "L", "USB")
 T(p_eth[0] - 1, p_eth[1], "LAN ◂", 1.8, C_NOTE, "right", style="italic")
 T(p_usb[0] - 1, p_usb[1], "PC / prog. ◂", 1.8, C_NOTE, "right", style="italic")
-noconnect(*p_vsys)
-# 3V3 out -> +3V3 net
-wire(p_3v3, (100, 148)); glabel(100, 148, "+3V3")
 # +5V -> VBUS (as built)
 wire(p_vbus, (106, 160)); pwr(106, 160, "+5V")
 T(108, 160, "5 V in via VBUS (as built)", 1.5, C_NOTE, "left", style="italic")
@@ -323,7 +318,7 @@ notes = [
     "   HIGH before switching them to outputs so relays stay off at power-up.",
     "2. U2/U3 run from +5V (J1), like the relay boards (VCC and JD-VCC), so",
     "   an MCP HIGH output (5 V) fully releases a relay. As built in every",
-    "   box since 2022. (On +3V3 the relays did not switch.)",
+    "   box since 2022. (On U1's 3.3 V output they did not switch.)",
     "3. All 32 coils on at once draw about 2.4 A. J1 is 5 V / 3 A.",
     "4. I²C: the MCP boards pull SDA/SCL up to their VCC (10k), so the bus",
     "   idles at 5 V into U1 GP4/GP5. Proven in service; the RP2040 is not",
@@ -351,7 +346,6 @@ pb = [("Rail", "Source", "Loads", "Max"),
       ("", "", "U1 via VBUS (pin 40)", "≈ 0.15 A"),
       ("", "", "32 relay opto inputs", "≈ 0.06 A"),
       ("", "", "U2 + U3", "≈ 2 mA"),
-      ("+3V3", "U1 3V3(OUT), ≤ 300 mA", "U1 on-board only", "—"),
       ("GND", "common", "all modules", "—")]
 pcx = [PX0, PX0 + 13, PX0 + 50, PX0 + 88]
 for r, row in enumerate(pb):
